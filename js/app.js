@@ -135,7 +135,7 @@ function renderMain() {
 function row(t) {
   const list = store.list(t.ListId);
   const done = t.Completed;
-  const meta = [D.label(t), t.Repeat ? '↻' : '', t.Items?.length ? `${t.Items.filter(i => i.Done).length}/${t.Items.length}` : '', view.startsWith('list:') ? '' : list?.Name ?? '']
+  const meta = [D.label(t), t.ReminderMinutes != null && t.StartDate ? '🔔' : '', t.Repeat ? '↻' : '', t.Items?.length ? `${t.Items.filter(i => i.Done).length}/${t.Items.length}` : '', view.startsWith('list:') ? '' : list?.Name ?? '']
     .filter(Boolean).join('  ·  ');
   return el('div', { class: 'row' + (selected === t.Id ? ' sel' : '') + (done ? ' done' : ''), onclick: () => select(t.Id) },
     el('button', { class: `check ${PRIORITY[t.Priority]?.[1] ?? 'p-none'}` + (done ? ' on' : ''), 'aria-label': done ? 'Mark not done' : 'Mark done',
@@ -299,11 +299,23 @@ function renderDetail() {
     const [y, m, d] = dateIn.value.split('-').map(Number);
     const [hh, mm] = timeIn.value ? timeIn.value.split(':').map(Number) : [0, 0];
     const s = new Date(y, m - 1, d, hh, mm);
-    store.update(t, { StartDate: D.format(s), DueDate: null, IsAllDay: !timeIn.value });
+    // A clock time means "tell me then": like quick add on the PC, it gets a reminder at the start time unless one is set.
+    const extra = timeIn.value && t.IsAllDay && t.ReminderMinutes == null ? { ReminderMinutes: 0 } : {};
+    store.update(t, { StartDate: D.format(s), DueDate: null, IsAllDay: !timeIn.value, ...extra });
   };
   dateIn.addEventListener('change', applyDate);
   timeIn.addEventListener('change', applyDate);
   const quick = (label, days) => el('button', { class: 'chip', text: label, onclick: () => { const s = D.addDays(D.today(), days); store.update(t, { StartDate: D.format(s), DueDate: null, IsAllDay: true }); } });
+  // Same choices as the PC's details pane. The alert reaches the iPhone through the "PIM Reminders" calendar.
+  const REMINDERS = [['No reminder', null], ['At the start time', 0], ['5 minutes before', 5], ['15 minutes before', 15], ['30 minutes before', 30], ['1 hour before', 60], ['1 day before', 1440]];
+  if (t.ReminderMinutes != null && !REMINDERS.some(r => r[1] === t.ReminderMinutes)) REMINDERS.push([`${t.ReminderMinutes} minutes before`, t.ReminderMinutes]);
+  const remSel = el('select', { disabled: !t.StartDate, onchange: e => store.update(t, { ReminderMinutes: e.target.value === '' ? null : Number(e.target.value) }) },
+    ...REMINDERS.map(([label, m]) => el('option', { value: m == null ? '' : String(m), selected: (t.ReminderMinutes ?? null) === m, text: label })));
+  const remAt = t.StartDate && t.ReminderMinutes != null
+    ? new Date((t.IsAllDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate(), 9) : start).getTime() - t.ReminderMinutes * 60000) : null;
+  const remHint = !t.StartDate ? 'Give the task a date first.'
+    : remAt ? `Rings on your iPhone ${remAt.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${t.IsAllDay ? ' (all-day tasks: 9:00 AM)' : ''}, and in PIM on the PC.`
+    : t.IsAllDay ? 'All-day tasks remind at 9:00 AM.' : '';
   const listSel = el('select', { onchange: e => store.update(t, { ListId: e.target.value, SectionId: null }) },
     ...store.lists.map(l => el('option', { value: l.Id, selected: l.Id === t.ListId, text: l.Name })));
   const items = (t.Items || []).map((it, i) => el('label', { class: 'item' + (it.Done ? ' done' : '') },
@@ -323,6 +335,8 @@ function renderDetail() {
     el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Date' }), dateIn, timeIn,
       el('button', { class: 'chip', text: 'Clear', onclick: () => store.update(t, { StartDate: null, DueDate: null, IsAllDay: true }) })),
     el('div', { class: 'field chips' }, quick('Today', 0), quick('Tomorrow', 1), quick('Next week', 7)),
+    el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Reminder' }), remSel),
+    remHint ? el('div', { class: 'hint', text: remHint }) : null,
     t.Repeat ? el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Repeats' }), el('span', { text: D.describeRepeat(t.Repeat) })) : null,
     el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Priority' }),
       ...[5, 3, 1, 0].map(p => el('button', { class: `chip prio ${PRIORITY[p][1]}` + (t.Priority === p ? ' on' : ''), text: PRIORITY[p][0], onclick: () => store.update(t, { Priority: p }) }))),

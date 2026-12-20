@@ -54,6 +54,22 @@ with sync_playwright() as p:
     pg.click("text=‹ Back")
     check("detail edit saved", pg.locator(".row-title", has_text="Pick up groceries and flowers").count() == 1)
 
+    # Reminder field: a timed task gets a reminder; the hint says when it rings; the row shows a bell.
+    pg.click(".tab:has-text('Next 7')")
+    pg.locator(".row", has_text="Dentist").click()
+    pg.wait_for_selector(".d-title")
+    rem = pg.locator(".field:has(.f-label:text-is('Reminder')) select")
+    check("reminder field shown, off by default", rem.count() == 1 and rem.input_value() == "")
+    rem.select_option(label="15 minutes before")
+    pg.wait_for_timeout(150)
+    dent = pg.evaluate("window.__pimStore.data.tasks.find(t => t.Title === 'Dentist').ReminderMinutes")
+    check("reminder saved on the task", dent == 15, str(dent))
+    check("reminder hint says when it rings", pg.locator(".hint", has_text="Rings on your iPhone").count() == 1)
+    pg.screenshot(path=str(shots / "phone-9-reminder.png"))
+    pg.click("text=‹ Back")
+    check("row shows a bell", "\U0001F514" in pg.locator(".row", has_text="Dentist").inner_text())
+    pg.click(".tab:has-text('Today')")
+
     pg.click(".tab:has-text('Lists')")
     pg.wait_for_selector(".sheet-card")
     pg.screenshot(path=str(shots / "phone-3-lists.png"))
