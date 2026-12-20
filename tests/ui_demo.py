@@ -102,6 +102,7 @@ with sync_playwright() as p:
     pad.goto(base + "?demo=1")
     pad.wait_for_selector(".row")
     check("iPad shows sidebar, hides tabs", pad.is_visible("#sidebar") and not pad.is_visible("#tabs"))
+    check("iPad sidebar: Completed and Trash show counts", all(pad.locator(".nav-item", has_text=n).locator(".count").count() == 1 for n in ("Completed", "Trash")))
     check("iPad sidebar has Habits", pad.locator(".nav-item", has_text="Habits").count() == 1)
     pad.click(".nav-item:has-text('Today')")
     pad.locator(".row", has_text="Weekly team sync").click()

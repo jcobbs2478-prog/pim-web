@@ -83,10 +83,10 @@ function render() {
   renderDetail();
 }
 
-function navItem(key, label, count, color) {
+function navItem(key, label, count, color, showZero = false) {
   return el('button', { class: 'nav-item' + (view === key ? ' on' : ''), onclick: () => go(key) },
     color ? el('span', { class: 'dot', style: `background:${color}` }) : null,
-    el('span', { class: 'nav-label', text: label }), count ? el('span', { class: 'count', text: String(count) }) : null);
+    el('span', { class: 'nav-label', text: label }), count || (showZero && count === 0) ? el('span', { class: 'count', text: String(count) }) : null);
 }
 
 function renderNav() {
@@ -97,7 +97,7 @@ function renderNav() {
     navItem('today', 'Today', c.today), navItem('next7', 'Next 7 Days', c.next7), navItem('month', 'Month'), navItem('habits', 'Habits', c.habits), navItem('inbox', 'Inbox', c.inbox), navItem('all', 'All', c.all),
     el('div', { class: 'nav-head', text: 'Lists' }),
     ...store.lists.filter(l => !l.IsInbox).map(l => navItem('list:' + l.Id, l.Name, store.open.filter(t => t.ListId === l.Id).length, l.Color)),
-    el('div', { class: 'nav-head' }), navItem('completed', 'Completed'), navItem('trash', 'Trash'));
+    el('div', { class: 'nav-head' }), navItem('completed', 'Completed', store.live.filter(t => t.Completed).length, null, true), navItem('trash', 'Trash', store.data.tasks.filter(t => t.Deleted).length, null, true));
   const tabs = $('#tabs');
   const tab = (key, label, icon) => el('button', { class: 'tab' + ((view === key || (key === 'lists' && !['today', 'next7', 'month', 'habits', 'inbox'].includes(view))) ? ' on' : ''), onclick: () => key === 'lists' ? openListsSheet() : go(key) },
     el('span', { class: 'tab-icon', text: icon }), el('span', { text: label }));
