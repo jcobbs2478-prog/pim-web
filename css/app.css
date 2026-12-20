@@ -49,7 +49,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .empty { color: var(--muted); text-align: center; padding: 48px 0; }
 
 /* ---- bottom tabs (phone) ------------------------------------------------------------------------ */
-#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(6, 1fr);
   background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line); padding-bottom: var(--safe-b); z-index: 5; }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 0 6px; font-size: 11px; color: var(--muted); }
@@ -132,4 +132,18 @@ body.has-detail #detail { display: block; }
 .cal .hcheck.on { color: #fff; }
 .cal-d.future { width: 34px; height: 34px; line-height: 34px; text-align: center; color: var(--gray); font-size: 13px; }
 .logrow { padding: 6px 0; border-bottom: 1px solid var(--line); }
-#tabs { grid-template-columns: repeat(5, 1fr); }
+#tabs { grid-template-columns: repeat(6, 1fr); }
+
+/* ---- month view --------------------------------------------------------------------------------- */
+.mcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
+.mcal .cal-h { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0; }
+.mday { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-height: 52px; padding: 6px 0 4px;
+  border-radius: 10px; border: 1px solid transparent; background: var(--side); }
+.mday b { font-weight: 500; font-size: 15px; }
+.mday.today b { color: var(--accent); font-weight: 700; }
+.mday.sel { border-color: var(--accent); background: var(--sel); }
+.mday.alldone b { color: var(--muted); }
+.mdots { display: flex; gap: 3px; height: 8px; align-items: center; }
+.mdots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+.mdots em { font-style: normal; font-size: 10px; color: var(--muted); line-height: 1; }
+.chips.center { justify-content: center; }

@@ -23,10 +23,12 @@ function el(tag, props = {}, ...kids) {
 }
 
 const PRIORITY = { 5: ['High', 'p-high'], 3: ['Medium', 'p-med'], 1: ['Low', 'p-low'], 0: ['None', 'p-none'] };
-const VIEWS = { today: 'Today', next7: 'Next 7 Days', habits: 'Habits', inbox: 'Inbox', all: 'All', completed: 'Completed', trash: 'Trash' };
+const VIEWS = { today: 'Today', next7: 'Next 7 Days', month: 'Month', habits: 'Habits', inbox: 'Inbox', all: 'All', completed: 'Completed', trash: 'Trash' };
 let view = localStorage.getItem('pim.view') || 'today';
 let selected = null;           // task id open in the details pane / sheet
 let quickDate = null;          // 'today' | 'tomorrow' | 'none' chip for Quick add
+let monthAnchor = D.startOfDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1));   // first day of the month shown
+let monthDay = D.today();      // the day picked in the Month view
 
 // ---- filtering ---------------------------------------------------------------------------------------
 function viewTitle() {
@@ -92,24 +94,25 @@ function renderNav() {
   const side = $('#sidebar');
   side.replaceChildren(
     el('div', { class: 'brand' }, el('img', { src: 'icons/icon-192.png', alt: '' }), el('span', { text: 'PIM' })),
-    navItem('today', 'Today', c.today), navItem('next7', 'Next 7 Days', c.next7), navItem('habits', 'Habits', c.habits), navItem('inbox', 'Inbox', c.inbox), navItem('all', 'All', c.all),
+    navItem('today', 'Today', c.today), navItem('next7', 'Next 7 Days', c.next7), navItem('month', 'Month'), navItem('habits', 'Habits', c.habits), navItem('inbox', 'Inbox', c.inbox), navItem('all', 'All', c.all),
     el('div', { class: 'nav-head', text: 'Lists' }),
     ...store.lists.filter(l => !l.IsInbox).map(l => navItem('list:' + l.Id, l.Name, store.open.filter(t => t.ListId === l.Id).length, l.Color)),
     el('div', { class: 'nav-head' }), navItem('completed', 'Completed'), navItem('trash', 'Trash'));
   const tabs = $('#tabs');
-  const tab = (key, label, icon) => el('button', { class: 'tab' + ((view === key || (key === 'lists' && !['today', 'next7', 'habits', 'inbox'].includes(view))) ? ' on' : ''), onclick: () => key === 'lists' ? openListsSheet() : go(key) },
+  const tab = (key, label, icon) => el('button', { class: 'tab' + ((view === key || (key === 'lists' && !['today', 'next7', 'month', 'habits', 'inbox'].includes(view))) ? ' on' : ''), onclick: () => key === 'lists' ? openListsSheet() : go(key) },
     el('span', { class: 'tab-icon', text: icon }), el('span', { text: label }));
-  tabs.replaceChildren(tab('today', 'Today', '☀'), tab('next7', 'Next 7', '📅'), tab('habits', 'Habits', '◎'), tab('inbox', 'Inbox', '📥'), tab('lists', 'Lists', '☰'));
+  tabs.replaceChildren(tab('today', 'Today', '☀'), tab('next7', 'Next 7', '📅'), tab('month', 'Month', '🗓'), tab('habits', 'Habits', '◎'), tab('inbox', 'Inbox', '📥'), tab('lists', 'Lists', '☰'));
 }
 
 function renderMain() {
   $('#view-title').textContent = viewTitle();
-  const showAdd = !['completed', 'trash', 'habits'].includes(view);
+  const showAdd = !['completed', 'trash', 'habits', 'month'].includes(view);
   $('#quick').hidden = !showAdd;
   if (quickDate === null) quickDate = view === 'today' || view === 'next7' ? 'today' : 'none';
   for (const b of document.querySelectorAll('#quick .chip')) b.classList.toggle('on', b.dataset.date === quickDate);
   const body = $('#list');
   if (view === 'habits') { body.replaceChildren(...habitsScreen()); return; }
+  if (view === 'month') { body.replaceChildren(...monthScreen()); return; }
   const secs = sections().filter(s => s.tasks.length || (!s.title && true));
   const nodes = [];
   if (view === 'today') {
@@ -140,6 +143,37 @@ function row(t) {
     el('div', { class: 'row-text' }, el('div', { class: 'row-title', text: t.Title || '(untitled)' }),
       meta ? el('div', { class: 'row-meta' + (D.isOverdue(t) ? ' late' : ''), text: meta }) : null),
     list?.Color ? el('span', { class: 'list-dot', style: `background:${list.Color}` }) : null);
+}
+
+// ---- month -------------------------------------------------------------------------------------------
+/** A month grid with a dot per task (in its list's colour); tap a day to list its tasks underneath. */
+function monthScreen() {
+  const t0 = D.today(), y = monthAnchor.getFullYear(), m = monthAnchor.getMonth();
+  const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const prev = new Date(y, m - 1, 1), next = new Date(y, m + 1, 1);
+  const go2 = d => { monthAnchor = d; renderMain(); };
+  const dayTasks = day => store.live.filter(t => D.overlaps(t, day, D.addDays(day, 1))).sort(sortTasks);
+  const cells = [...'SMTWTFS'].map(x => el('span', { class: 'cal-h', text: x }));
+  for (let i = 0; i < first.getDay(); i++) cells.push(el('span'));
+  for (let n = 1; n <= days; n++) {
+    const day = new Date(y, m, n), ts = dayTasks(day), open = ts.filter(t => !t.Completed);
+    const dots = open.slice(0, 3).map(t => el('i', { style: `background:${store.list(t.ListId)?.Color || 'var(--gray)'}` }));
+    cells.push(el('button', { class: 'mday' + (+day === +t0 ? ' today' : '') + (+day === +monthDay ? ' sel' : '') + (ts.length && !open.length ? ' alldone' : ''),
+      'aria-label': day.toDateString() + (open.length ? `, ${open.length} task${open.length === 1 ? '' : 's'}` : ''),
+      onclick: () => { monthDay = day; renderMain(); } },
+      el('b', { text: String(n) }), el('span', { class: 'mdots' }, ...dots, open.length > 3 ? el('em', { text: '+' }) : null)));
+  }
+  const picked = dayTasks(monthDay);
+  const nodes = [
+    el('div', { class: 'cal-nav' }, el('button', { class: 'link', text: '‹', 'aria-label': 'Previous month', onclick: () => go2(prev) }),
+      el('span', { text: monthAnchor.toLocaleDateString([], { month: 'long', year: 'numeric' }) }),
+      el('button', { class: 'link', text: '›', 'aria-label': 'Next month', onclick: () => go2(next) })),
+    el('div', { class: 'chips center' }, el('button', { class: 'chip', text: 'Today', onclick: () => { monthDay = t0; go2(new Date(t0.getFullYear(), t0.getMonth(), 1)); } })),
+    el('div', { class: 'mcal' }, ...cells),
+    el('div', { class: 'sec', text: `${monthDay.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}${picked.length ? '  ·  ' + picked.length : ''}` }),
+    ...picked.map(row)];
+  if (!picked.length) nodes.push(el('div', { class: 'empty', text: 'Nothing on this day.' }));
+  return nodes;
 }
 
 // ---- habits ------------------------------------------------------------------------------------------

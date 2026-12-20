@@ -18,6 +18,7 @@ here: they live in your own OneDrive, behind your Microsoft sign-in.
   port of PIM's `SyncEngine.cs`, checked against real PIM files (`tests/engine.test.mjs`, `tests/compat_write.mjs`).
 - **When:** on opening, every 15 s while the page is on screen, when you come back to it, and 0.8 s after an edit.
 - **Offline:** the page and your tasks are kept on the device; edits made offline upload when you are back online.
+- **Month:** the Month tab (and the sidebar on an iPad) shows a month grid with a coloured dot per task (up to 3, then +); tap a day to list its tasks underneath, ‹ › change month, Today jumps back.
 - **Habits:** the Habits tab (and the top of Today) lists your habits; tap the circle to check in (an amount habit
   asks how much), tap a habit for its month, where any past day can be checked or undone. Habits are created and
   edited in PIM on the PC. Rules in `js/habits.js`, ported from PIM's `HabitLogic.cs`.
@@ -34,7 +35,7 @@ here: they live in your own OneDrive, behind your Microsoft sign-in.
 
 Creating or editing habits, the Pomodoro timer (the focus record syncs and is kept, but is not shown), reminders (a web
 page cannot schedule notifications without a server), pictures in notes (their lines show as
-`![image](pim-image:...)`; leave them alone and they stay on the PC), Kanban, timeline, calendar and matrix views,
+`![image](pim-image:...)`; leave them alone and they stay on the PC), Kanban, timeline, week/day calendar and matrix views,
 tags, and the PC's plain-English quick add (the phone has Today / Tomorrow / No date buttons instead).
 
 ## Develop

@@ -83,6 +83,18 @@ with sync_playwright() as p:
     check("today shows the habits section", pg.locator(".sec", has_text="Habits").count() == 1 and pg.locator(".hrow").count() >= 2)
     pg.screenshot(path=str(shots / "phone-7-today-habits.png"))
 
+    # ---- month view
+    pg.click(".tab:has-text('Month')")
+    check("month tab shows a month grid", pg.locator(".mday").count() >= 28 and pg.is_visible(".tab:has-text('Lists')"))
+    dotted = pg.locator(".mday:has(.mdots i)")
+    if dotted.count():
+        dotted.first.click()
+        check("month: tapping a day lists its tasks", pg.locator("#list .row").count() >= 1)
+    pg.click("#list .cal-nav .link >> nth=1")
+    check("month: next month works", pg.locator("#list .cal-nav span").inner_text() != "")
+    pg.screenshot(path=str(shots / "phone-8-month.png"))
+    pg.click(".tab:has-text('Today')")
+
     # ---- iPad size
     pad = b.new_page(viewport={"width": 1180, "height": 820}, device_scale_factor=2, has_touch=True)
     pad.on("pageerror", lambda e: errors.append(str(e)))
