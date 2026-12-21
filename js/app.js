@@ -93,7 +93,7 @@ function renderNav() {
   const c = counts();
   const side = $('#sidebar');
   side.replaceChildren(
-    el('div', { class: 'brand' }, el('img', { src: 'icons/icon-192.png', alt: '' }), el('span', { text: 'PIM' })),
+    el('div', { class: 'brand' }, el('img', { src: 'icons/icon-192.png?v=cards', alt: '' }), el('span', { text: 'PIM' })),
     navItem('today', 'Today', c.today), navItem('next7', 'Next 7 Days', c.next7), navItem('month', 'Month'), navItem('habits', 'Habits', c.habits), navItem('inbox', 'Inbox', c.inbox), navItem('all', 'All', c.all),
     el('div', { class: 'nav-head', text: 'Lists' }),
     ...store.lists.filter(l => !l.IsInbox).map(l => navItem('list:' + l.Id, l.Name, store.open.filter(t => t.ListId === l.Id).length, l.Color)),

@@ -1,12 +1,13 @@
 // Keeps the page itself available offline (your tasks are kept by the page in local storage).
 // Only this site's own files are cached; OneDrive and Microsoft sign-in always go to the network.
-const CACHE = 'pim-web-v5';
+const CACHE = 'pim-web-v6';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/engine.js', 'js/graph.js', 'js/auth.js', 'js/dates.js', 'js/habits.js',
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+  'manifest.webmanifest', 'icons/icon-192.png?v=cards', 'icons/icon-512.png?v=cards', 'icons/icon-maskable-512.png?v=cards',
+  'icons/apple-touch-icon.png?v=cards', 'icons/apple-touch-icon-167.png?v=cards', 'icons/apple-touch-icon-152.png?v=cards'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('pim-web-v') && k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 // Network first, so an update reaches you as soon as you are online; the cache is the fallback offline.
