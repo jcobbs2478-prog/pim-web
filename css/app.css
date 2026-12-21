@@ -209,3 +209,19 @@ html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .sp-row.sel { background: var(--sel); border-radius: 4px; margin: 0 -4px; padding: 2px 4px; }
 .sp-row.sel i { border-color: var(--accent); }
 .skin-open { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 9px; text-align: left; color: var(--muted); }
+
+/* ---- Inbox buttons and the "goes to" label ------------------------------------------------------- */
+.inbox-bar { padding: 4px 0 10px; }
+.inbox-bar .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip:disabled { opacity: .5; }
+.file-chip { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.file-chip.guess { font-style: italic; }
+.file-chip.chosen { background: var(--sel); border-color: transparent; color: var(--accent); font-weight: 600; }
+
+/* ---- reminder pop-up (the PC's, for an open page) -------------------------------------------------- */
+#reminders { position: fixed; z-index: 40; left: 0; right: 0; top: calc(var(--safe-t) + 8px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.reminder { pointer-events: auto; width: min(420px, calc(100% - 24px)); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
+.rem-kind { color: var(--accent); font-weight: 600; font-size: 13px; }
+.rem-title { font-size: 17px; font-weight: 600; margin: 6px 0 2px; }
+.rem-when { color: var(--muted); font-size: 13px; }
+.rem-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }

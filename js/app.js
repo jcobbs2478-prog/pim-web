@@ -3,6 +3,9 @@ import { Store } from './store.js';
 import * as A from './auth.js';
 import * as D from './dates.js';
 import * as H from './habits.js';
+import * as I from './inbox.js';
+import * as G from './graph.js';
+import * as R from './reminders.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
 const store = new Store({ demo });
@@ -116,6 +119,7 @@ function renderMain() {
   if (view === 'month') { body.replaceChildren(...monthScreen()); return; }
   const secs = sections().filter(s => s.tasks.length || (!s.title && true));
   const nodes = [];
+  if (view === 'inbox') nodes.push(inboxBar());
   if (view === 'today') {
     const t0 = D.today();
     const hs = store.habits.filter(h => H.isDue(store.data, h, t0) || H.value(store.data, h, t0) > 0)
@@ -143,7 +147,76 @@ function row(t) {
       onclick: e => { e.stopPropagation(); if (t.Deleted) return; store.setCompleted(t, !t.Completed); } }, done ? '✓' : ''),
     el('div', { class: 'row-text' }, el('div', { class: 'row-title', text: t.Title || '(untitled)' }),
       meta ? el('div', { class: 'row-meta' + (D.isOverdue(t) ? ' late' : ''), text: meta }) : null),
-    list?.Color ? el('span', { class: 'list-dot', style: `background:${list.Color}` }) : null);
+    view === 'inbox' && !done ? fileChip(t) : (list?.Color ? el('span', { class: 'list-dot', style: `background:${list.Color}` }) : null));
+}
+
+// ---- Inbox: bring in new tasks, file reviewed tasks ----------------------------------------------------
+let inboxNote = '', importing = false, suggester = null;
+const LEDGER = 'pim.import';
+const loadLedger = () => { try { return JSON.parse(localStorage.getItem(LEDGER) || '{"seen":{}}'); } catch { return { seen: {} }; } };
+
+function inboxBar() {
+  suggester = new I.Suggester(store.data);
+  const plan = I.filingPlan(store.data, suggester);
+  return el('div', { class: 'inbox-bar' },
+    el('div', { class: 'chips' },
+      el('button', { class: 'chip', text: importing ? 'Bringing in...' : 'Bring in new tasks', disabled: importing || demo, onclick: bringIn }),
+      el('button', { class: 'chip' + (plan.length ? ' on' : ''), text: plan.length ? `File ${plan.length} reviewed` : 'File reviewed tasks', onclick: fileInbox })),
+    el('div', { class: 'hint', text: inboxNote || 'Bring in new tasks adds reminders from your Mac\'s Apple Reminders (Obsidian and Outlook lists come in through PIM on your PC). Check where each task goes on the right of its row, then File.' }));
+}
+
+async function bringIn() {
+  if (importing) return;
+  importing = true; inboxNote = 'Looking in Apple Reminders (via your Mac)...'; renderMain();
+  try {
+    const text = await G.appFile('apple-reminders.json');
+    if (text === null) inboxNote = 'No list from the Mac yet. The Mac saves it every 15 minutes while it is awake.';
+    else {
+      const { items, written } = I.readApple(text);
+      const ledger = loadLedger();
+      const { tasks, counts } = await I.planApple(items, store.data, store.knownTaskIds, ledger);
+      store.addImported(tasks);
+      localStorage.setItem(LEDGER, JSON.stringify(ledger));
+      const age = written ? ` (the Mac's list is from ${written.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})` : '';
+      inboxNote = (tasks.length ? `Brought in ${tasks.length} new task${tasks.length === 1 ? '' : 's'}` : 'Nothing new to bring in') + age
+        + (counts.sameTitle ? `; ${counts.sameTitle} already in PIM under the same name` : '') + '.';
+    }
+  } catch (e) {
+    inboxNote = e instanceof G.SignInNeeded ? 'Sign in first (the bar at the top).' : 'Could not bring in new tasks: ' + e.message;
+  } finally { importing = false; renderMain(); }
+}
+
+function fileInbox() {
+  const plan = I.filingPlan(store.data, suggester || new I.Suggester(store.data));
+  if (!plan.length) { inboxNote = 'Nothing to file yet. Tap the list name on the right of a task to choose where it goes.'; renderMain(); return; }
+  const by = new Map();
+  for (const p of plan) by.set(p.list.Name, (by.get(p.list.Name) || 0) + 1);
+  const guessed = plan.filter(p => !p.chosen).length;
+  sheetCard(`File ${plan.length} task${plan.length === 1 ? '' : 's'}?`,
+    ...[...by].map(([name, n]) => el('div', { class: 'sheet-item', text: `${name}: ${n}` })),
+    guessed ? el('div', { class: 'hint', text: `${guessed} of these use PIM's suggestion. Tasks with no list stay in the Inbox.` }) : null,
+    el('div', { class: 'chips' },
+      el('button', { class: 'chip on', text: 'File them', onclick: () => { $('#sheet').hidden = true; store.fileTasks(plan); inboxNote = `Filed ${plan.length}: ` + [...by].map(([n, c]) => `${n} ${c}`).join(', ') + '.'; render(); } }),
+      el('button', { class: 'chip', text: 'Cancel', onclick: () => ($('#sheet').hidden = true) })));
+}
+
+/** The "goes to" label on an Inbox row: the list chosen, or PIM's suggestion (grey, with a ?), or "Choose list". */
+function fileChip(t) {
+  const chosen = t.FileTo && t.FileTo !== 'inbox' ? store.list(t.FileTo) : null, keep = t.FileTo === 'inbox';
+  const sg = !chosen && !keep && suggester ? suggester.suggest(t) : null;
+  const target = chosen || (sg ? store.list(sg.listId) : null);
+  const label = keep ? 'Stays in Inbox' : target ? `→ ${target.Name}${chosen ? '' : '?'}` : 'Choose list';
+  return el('button', { class: 'file-chip' + (chosen ? ' chosen' : target ? ' guess' : ''), text: label, 'aria-label': `Where this task goes: ${label}`,
+    onclick: e => { e.stopPropagation(); chooseList(t, target); } });
+}
+
+function chooseList(t, current) {
+  const pick = v => { $('#sheet').hidden = true; store.update(t, { FileTo: v }); };
+  sheetCard('Move to',
+    ...store.lists.filter(l => !l.IsInbox).map(l => el('button', { class: 'sheet-item', onclick: () => pick(l.Id) },
+      el('span', { class: 'dot', style: `background:${l.Color}` }), el('span', { class: 'nav-label', text: l.Name + (current === l ? '  ✓' : '') }))),
+    el('button', { class: 'sheet-item', onclick: () => pick('inbox') }, el('span', { class: 'nav-label', text: 'Keep in Inbox' })),
+    t.FileTo ? el('button', { class: 'sheet-item', onclick: () => pick(null) }, el('span', { class: 'nav-label', text: "Use PIM's suggestion" })) : null);
 }
 
 // ---- month -------------------------------------------------------------------------------------------
@@ -363,6 +436,7 @@ function openListsSheet() {
     el('div', { class: 'sheet-foot' },
       el('button', { class: 'link', text: 'Sync now', onclick: () => { sheet.hidden = true; store.sync(); } }),
       el('button', { class: 'link', text: 'Skin', onclick: openSkinSheet }),
+      alertsLabel() ? el('button', { class: 'link', text: alertsLabel(), onclick: turnOnAlerts }) : null,
       A.hasSignedInBefore() ? el('button', { class: 'link', text: 'Sign out', onclick: () => { A.signOut(); location.reload(); } }) : null,
       el('div', { class: 'hint', text: `This device: ${store.device.name} (${store.device.id})` }))));
   sheet.hidden = false;
@@ -411,6 +485,45 @@ function setupQuickAdd() {
   for (const b of document.querySelectorAll('#quick .chip')) b.addEventListener('click', () => { quickDate = b.dataset.date; renderMain(); input.focus(); });
 }
 
+// ---- reminders ---------------------------------------------------------------------------------------
+// While the page is open (or woken) it shows the same pop-up as PIM on the PC. A page cannot ring while it is closed;
+// the "PIM Reminders" calendar covers that on devices whose Calendar app has the Outlook account.
+const FIRED = 'pim.fired';
+const fired = new Set((() => { try { return JSON.parse(localStorage.getItem(FIRED) || '[]'); } catch { return []; } })());
+function rememberFired() {
+  const cutoff = Date.now() - 3 * 86400000;
+  const keep = [...fired].filter(k => Number(k.split('@')[1]) > cutoff);
+  fired.clear(); keep.forEach(k => fired.add(k));
+  try { localStorage.setItem(FIRED, JSON.stringify(keep)); } catch { /* storage unavailable */ }
+}
+function checkReminders() {
+  if (demo || !store.data.tasks.length) return;
+  for (const { task, at } of R.dueReminders(store.data.tasks, new Date(), fired)) {
+    fired.add(R.keyFor(task, at));
+    showReminder(task);
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible')
+        navigator.serviceWorker?.ready.then(r => r.showNotification('Reminder', { body: task.Title, tag: task.Id, icon: 'icons/icon-192.png?v=cards' }));
+    } catch { /* notifications unavailable */ }
+  }
+  rememberFired();
+}
+function showReminder(t) {
+  const host = $('#reminders') || document.body.appendChild(el('div', { id: 'reminders' }));
+  const card = el('div', { class: 'reminder', role: 'alert' },
+    el('div', { class: 'rem-kind', text: '🔔 Reminder' }),
+    el('div', { class: 'rem-title', text: t.Title }),
+    el('div', { class: 'rem-when', text: D.label(t) }),
+    el('div', { class: 'rem-btns' },
+      el('button', { class: 'chip', text: 'Dismiss', onclick: () => card.remove() }),
+      el('button', { class: 'chip', text: 'Snooze 10 min', onclick: () => { card.remove(); setTimeout(() => { if (!t.Completed && !t.Deleted) showReminder(t); }, 10 * 60000); } }),
+      el('button', { class: 'chip on', text: 'Complete', onclick: () => { card.remove(); store.setCompleted(t, true); } })));
+  host.append(card);
+}
+if (demo) window.__pimShowReminder = showReminder;   // demo only: lets the UI test show the pop-up
+function alertsLabel() { return !('Notification' in window) ? null : Notification.permission === 'granted' ? 'Alerts: on' : Notification.permission === 'denied' ? 'Alerts: blocked in Settings' : 'Turn on alerts'; }
+async function turnOnAlerts() { try { await Notification.requestPermission(); } catch { /* not allowed here */ } openListsSheet(); }
+
 // ---- start -------------------------------------------------------------------------------------------
 store.addEventListener('data', render);
 store.addEventListener('status', () => { renderStatus(); if (!store.data.tasks.length) renderMain(); });
@@ -434,6 +547,9 @@ if (!demo) {
     }
     sessionStorage.removeItem('pim.silent');
     store.sync();
+    setInterval(checkReminders, 15000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+    store.addEventListener('data', checkReminders);
     setInterval(() => { if (document.visibilityState === 'visible') store.sync(); }, 15000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') store.sync(); });
     addEventListener('online', () => store.sync());

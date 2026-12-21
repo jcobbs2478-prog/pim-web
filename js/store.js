@@ -194,6 +194,31 @@ export class Store extends EventTarget {
     this.changed();
   }
 
+  // ---- Inbox buttons ----------------------------------------------------------------------------------
+
+  /** Ids of every task this device knows, including ones deleted for good (their tombstones in the replica). */
+  get knownTaskIds() {
+    const ids = new Set(this.data.tasks.map(t => t.Id));
+    for (const k of Object.keys(this.replica.Records)) if (k.startsWith('task:')) ids.add(k.slice(5));
+    return ids;
+  }
+
+  /** Adds tasks that came from outside (already shaped as tasks). Each goes to the end of the Inbox. */
+  addImported(tasks) {
+    let order = Math.max(0, ...this.data.tasks.filter(t => t.ListId === this.inbox.Id).map(t => t.SortOrder || 0));
+    for (const t of tasks) { t.ListId = this.inbox.Id; t.SortOrder = order += SORT_STEP; this.data.tasks.push(t); }
+    if (tasks.length) this.changed();
+  }
+
+  /** Moves each task to its list and clears its "file to" choice. */
+  fileTasks(plan) {
+    for (const { task, list } of plan) {
+      const order = Math.max(0, ...this.data.tasks.filter(t => t.ListId === list.Id).map(t => t.SortOrder || 0)) + SORT_STEP;
+      Object.assign(task, { ListId: list.Id, SectionId: null, SortOrder: order, FileTo: null, Modified: D.nowString() });
+    }
+    if (plan.length) this.changed();
+  }
+
   // ---- habits (created and edited on the PC; checked in here) -----------------------------------------
 
   get habits() { return this.data.habits.filter(h => !h.Archived).sort((a, b) => (a.SortOrder || 0) - (b.SortOrder || 0)); }

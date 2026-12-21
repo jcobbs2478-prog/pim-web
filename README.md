@@ -49,3 +49,14 @@ Static files, no build step. `python -m http.server 8765 --bind 127.0.0.1`, then
 for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`, `node tests/habits.test.mjs <a replica with habits>`,
 `node tests/store.test.mjs` (damaged or full device storage), `node tests/compat_habits.mjs <replica> <test sync folder>` (then start PIM on that folder) and
 `python tests/ui_demo.py http://127.0.0.1:8765/ shots`, `python tests/skins_demo.py http://127.0.0.1:8765/ shots\skins` (every skin, phone and iPad).
+
+## Inbox buttons and reminder pop-up (2026-12-21)
+
+- **Inbox** now has **Bring in new tasks** (Apple Reminders, from the Mac's `apple-reminders.json` in PIM's OneDrive folder; Obsidian
+  and Outlook lists come in through PIM on a PC) and **File reviewed tasks**. Each Inbox row shows where it will go (tap to choose,
+  grey italic with "?" = PIM's suggestion). Same ids and rules as the PC (`js/inbox.js`, tests `tests/inbox.test.mjs`), so a PC and a
+  phone never import the same reminder twice. The first press may show nothing new: everything older than 2026-12-20 20:00 was already pooled.
+- **Reminders ring in the page** while it is open or wakes up (`js/reminders.js`): the PC's pop-up with Dismiss / Snooze 10 min / Complete,
+  for anything that fell due in the last 30 minutes and was not shown. A web page cannot ring while it is closed; Lists > *Turn on alerts*
+  also sends a system notification when the page is in the background (iOS: only from the Home Screen app). The alarm that rings with
+  the app closed is the "PIM Reminders" calendar, which needs the Outlook account's calendars switched on in that device's Calendar app.

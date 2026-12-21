@@ -45,3 +45,13 @@ export async function remove(path) {
   const res = await call(`${ROOT}:/${enc(path)}`, { method: 'DELETE' });
   if (!res.ok && res.status !== 404) throw new Error(`OneDrive delete failed (${res.status})`);
 }
+
+/** Text of a file at the top of the app folder (e.g. the Mac's apple-reminders.json), or null if it is not there. */
+export async function appFile(name) {
+  const res = await call(`${ROOT}:/${enc(name)}?select=name,lastModifiedDateTime,@microsoft.graph.downloadUrl`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`OneDrive lookup failed (${res.status})`);
+  const meta = await res.json();
+  const url = meta['@microsoft.graph.downloadUrl'];
+  return url ? download(url) : null;
+}
