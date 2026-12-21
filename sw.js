@@ -1,7 +1,7 @@
 // Keeps the page itself available offline (your tasks are kept by the page in local storage).
 // Only this site's own files are cached; OneDrive and Microsoft sign-in always go to the network.
-const CACHE = 'pim-web-v6';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/engine.js', 'js/graph.js', 'js/auth.js', 'js/dates.js', 'js/habits.js',
+const CACHE = 'pim-web-v7';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/engine.js', 'js/graph.js', 'js/auth.js', 'js/dates.js', 'js/habits.js', 'js/skin.js',
   'manifest.webmanifest', 'icons/icon-192.png?v=cards', 'icons/icon-512.png?v=cards', 'icons/icon-maskable-512.png?v=cards',
   'icons/apple-touch-icon.png?v=cards', 'icons/apple-touch-icon-167.png?v=cards', 'icons/apple-touch-icon-152.png?v=cards'];
 

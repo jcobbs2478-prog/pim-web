@@ -22,6 +22,10 @@ here: they live in your own OneDrive, behind your Microsoft sign-in.
 - **Habits:** the Habits tab (and the top of Today) lists your habits; tap the circle to check in (an amount habit
   asks how much), tap a habit for its month, where any past day can be checked or undone. Habits are created and
   edited in PIM on the PC. Rules in `js/habits.js`, ported from PIM's `HabitLogic.cs`.
+- **Skins:** the same seven colour schemes as PIM on the PC (Classic, iCloud Sky, Coral Sunset, Sage Garden, Lavender Mist,
+  Midnight, Aurora). Phone: Lists tab > **Skin**; iPad: **Skin** at the bottom of the sidebar. Tap a tile and the page
+  switches at once. Kept per device (`localStorage` `pim.skin`); `js/skin.js` applies it in `<head>` before the page
+  paints. Classic follows the device's light/dark setting; the others float the panels as cards on a gradient.
 - **Record kinds:** each sync file says which kinds of record its writer knows (`Format` 2 = lists, tasks, habits,
   check-ins, focus records). Records of a kind a file's writer did not know are ignored when it is merged, so an older
   device cannot delete them; same rule as the PC.
@@ -44,4 +48,4 @@ Static files, no build step. `python -m http.server 8765 --bind 127.0.0.1`, then
 `http://127.0.0.1:8765/?demo=1` for demo data (never syncs) or without `?demo` to sign in (that address is registered
 for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`, `node tests/habits.test.mjs <a replica with habits>`,
 `node tests/store.test.mjs` (damaged or full device storage), `node tests/compat_habits.mjs <replica> <test sync folder>` (then start PIM on that folder) and
-`python tests/ui_demo.py http://127.0.0.1:8765/ shots`.
+`python tests/ui_demo.py http://127.0.0.1:8765/ shots`, `python tests/skins_demo.py http://127.0.0.1:8765/ shots\skins` (every skin, phone and iPad).

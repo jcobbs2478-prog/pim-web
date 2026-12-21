@@ -1,7 +1,9 @@
 :root {
   --bg: #ffffff; --side: #f6f6f8; --line: #ececf0; --text: #1c1c22; --muted: #7b7b86; --accent: #5b5bd6;
   --sel: #eef0ff; --red: #e5484d; --orange: #e8920c; --blue: #2f7fed; --gray: #a6a6b0; --green: #1fa37a;
+  --on-accent: #fff; --backdrop: var(--bg); --edge: transparent; --shadow: transparent;
   --safe-b: env(safe-area-inset-bottom); --safe-t: env(safe-area-inset-top);
+  color-scheme: light dark;
   font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color: var(--text); background: var(--bg);
   -webkit-text-size-adjust: 100%;
@@ -32,7 +34,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 #quick-input:focus { border-color: var(--accent); background: var(--bg); }
 .chips { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 .sec { margin: 18px 4px 4px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 11px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -147,3 +149,63 @@ body.has-detail #detail { display: block; }
 .mdots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
 .mdots em { font-style: normal; font-size: 10px; color: var(--muted); line-height: 1; }
 .chips.center { justify-content: center; }
+
+/* ---- skins (same seven as PIM on the PC; js/skin.js picks one per device) ----------------------------------------
+   [data-skin] sits on <html> for the page and on each preview tile in the skin picker. Classic keeps the original
+   colours and follows the device's light/dark setting; the others float the panels as cards on a gradient. */
+[data-skin="sky"] { color-scheme: light; --bg: #fcfdff; --side: #f4f9ff; --line: #dbe5f1; --text: #1d1d1f; --muted: #687384; --gray: #a4afbe;
+  --accent: #0a7aff; --sel: #e0edff; --on-accent: #fff; --edge: rgba(255,255,255,.75); --shadow: rgba(11,61,145,.18);
+  --backdrop: linear-gradient(135deg, #a6e0ff, #55b3ff 50%, #1f74f0); }
+[data-skin="coral"] { color-scheme: light; --bg: #fffcfa; --side: #fff8f4; --line: #f1dfd6; --text: #2a1c19; --muted: #866b64; --gray: #c3ada6;
+  --accent: #e8503f; --sel: #ffe5de; --on-accent: #fff; --edge: rgba(255,255,255,.75); --shadow: rgba(138,59,42,.18);
+  --backdrop: linear-gradient(135deg, #ffe3bc, #ff9f82 50%, #ee617b); }
+[data-skin="sage"] { color-scheme: light; --bg: #fcfdf9; --side: #f6f9f2; --line: #dbe4d5; --text: #1e2921; --muted: #617166; --gray: #a0ada3;
+  --accent: #2e8656; --sel: #dff0e4; --on-accent: #fff; --edge: rgba(255,255,255,.75); --shadow: rgba(31,74,54,.16);
+  --backdrop: linear-gradient(135deg, #eaf3e1, #c2dec6 50%, #86baa0); }
+[data-skin="lavender"] { color-scheme: light; --bg: #fdfcff; --side: #f9f6ff; --line: #e4dcf4; --text: #211a33; --muted: #6f6585; --gray: #aca3c0;
+  --accent: #7351dd; --sel: #ede7fe; --on-accent: #fff; --edge: rgba(255,255,255,.75); --shadow: rgba(59,42,115,.18);
+  --backdrop: linear-gradient(135deg, #f5eeff, #dacbff 50%, #ad9af2); }
+[data-skin="midnight"] { color-scheme: dark; --bg: #141c2e; --side: #161e31; --line: #2a3550; --text: #e6ebf5; --muted: #98a3bb; --gray: #5e6a85;
+  --accent: #8aa4ff; --sel: #263258; --on-accent: #0c1328; --red: #ff6b6b; --edge: rgba(255,255,255,.11); --shadow: rgba(0,0,0,.4);
+  --backdrop: linear-gradient(135deg, #0c1220, #121a2e 50%, #1b2040); }
+[data-skin="aurora"] { color-scheme: dark; --bg: #121830; --side: #141a33; --line: #2c3456; --text: #eef0fa; --muted: #a3a9c6; --gray: #646b8c;
+  --accent: #2dd4bf; --sel: #133d45; --on-accent: #04201d; --red: #ff7a85; --edge: rgba(255,255,255,.15); --shadow: rgba(0,0,0,.45);
+  --backdrop: linear-gradient(135deg, #2c1466, #0e1532 50%, #0a4b57); }
+.skin-prev[data-skin="classic"] { --bg: #ffffff; --side: #f6f6f8; --line: #ececf0; --text: #1c1c22; --muted: #7b7b86; --accent: #5b5bd6; --sel: #eef0ff; --backdrop: #f3f3f5; }
+
+/* Floating cards on the gradient. */
+html.float body { background: transparent; }
+html.float::before { content: ''; position: fixed; inset: 0; background: var(--backdrop); z-index: -1; }
+html.float #main { background: var(--bg); border: 1px solid var(--edge); border-radius: 20px; box-shadow: 0 8px 28px var(--shadow);
+  margin: calc(var(--safe-t) + 8px) 8px calc(84px + var(--safe-b)); padding: 8px 14px 18px; align-self: start; min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 100px); }
+html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+@media (min-width: 820px) {
+  html.float #sidebar { margin: 12px 0 12px 12px; height: calc(100dvh - 24px); top: 12px; border: 1px solid var(--edge); border-radius: 20px; box-shadow: 0 8px 28px var(--shadow); }
+  html.float #main { margin: 12px; height: calc(100dvh - 24px); min-height: 0; padding: 12px 18px 24px; }
+  html.float #detail { margin: 12px 12px 12px 0; height: calc(100dvh - 24px); border: 1px solid var(--edge); border-radius: 20px; box-shadow: 0 8px 28px var(--shadow); }
+}
+
+/* The skin picker sheet. */
+.skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 6px 2px 4px; }
+.skin-tile { display: flex; flex-direction: column; gap: 6px; padding: 7px; border-radius: 16px; border: 2px solid var(--line); background: var(--bg); text-align: left; }
+.skin-tile.on { border-color: var(--accent); }
+.skin-name { font-weight: 600; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 3px; }
+.skin-name em { font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+.skin-mood { font-size: 12px; color: var(--muted); padding: 0 3px 2px; line-height: 1.3; }
+.skin-prev { height: 92px; border-radius: 11px; background: var(--backdrop); position: relative; overflow: hidden; }
+.skin-prev .sp-side { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 28%; border-radius: 7px; background: var(--side); border: 1px solid var(--edge, transparent); }
+.skin-prev .sp-main { position: absolute; left: calc(28% + 14px); right: 8px; top: 8px; bottom: 8px; border-radius: 7px; background: var(--bg); border: 1px solid var(--edge, transparent);
+  padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; }
+.skin-prev[data-skin="classic"] .sp-side, .skin-prev[data-skin="classic"] .sp-main { top: 0; bottom: 0; border-radius: 0; }
+.skin-prev[data-skin="classic"] .sp-side { left: 0; width: calc(28% + 8px); border-right: 1px solid var(--line); }
+.skin-prev[data-skin="classic"] .sp-main { left: calc(28% + 8px); right: 0; }
+.skin-prev .sp-side::before { content: ''; position: absolute; left: 5px; right: 5px; top: 6px; height: 9px; border-radius: 3px; background: var(--sel); }
+.skin-prev .sp-side::after { content: ''; position: absolute; left: 8px; width: 40%; top: 21px; height: 34px;
+  background: repeating-linear-gradient(var(--muted) 0 3px, transparent 3px 9px); opacity: .55; border-radius: 2px; }
+.sp-title { width: 42%; height: 6px; border-radius: 3px; background: var(--text); }
+.sp-row { display: flex; align-items: center; gap: 6px; }
+.sp-row i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--gray); flex: none; }
+.sp-row b { height: 4px; border-radius: 2px; background: var(--text); opacity: .7; }
+.sp-row.sel { background: var(--sel); border-radius: 4px; margin: 0 -4px; padding: 2px 4px; }
+.sp-row.sel i { border-color: var(--accent); }
+.skin-open { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 9px; text-align: left; color: var(--muted); }

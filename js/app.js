@@ -97,7 +97,8 @@ function renderNav() {
     navItem('today', 'Today', c.today), navItem('next7', 'Next 7 Days', c.next7), navItem('month', 'Month'), navItem('habits', 'Habits', c.habits), navItem('inbox', 'Inbox', c.inbox), navItem('all', 'All', c.all),
     el('div', { class: 'nav-head', text: 'Lists' }),
     ...store.lists.filter(l => !l.IsInbox).map(l => navItem('list:' + l.Id, l.Name, store.open.filter(t => t.ListId === l.Id).length, l.Color)),
-    el('div', { class: 'nav-head' }), navItem('completed', 'Completed', store.live.filter(t => t.Completed).length, null, true), navItem('trash', 'Trash', store.data.tasks.filter(t => t.Deleted).length, null, true));
+    el('div', { class: 'nav-head' }), navItem('completed', 'Completed', store.live.filter(t => t.Completed).length, null, true), navItem('trash', 'Trash', store.data.tasks.filter(t => t.Deleted).length, null, true),
+    el('button', { class: 'skin-open', onclick: openSkinSheet }, el('span', { text: '🎨' }), el('span', { class: 'nav-label', text: 'Skin: ' + window.PIMSkins.current.name })));
   const tabs = $('#tabs');
   const tab = (key, label, icon) => el('button', { class: 'tab' + ((view === key || (key === 'lists' && !['today', 'next7', 'month', 'habits', 'inbox'].includes(view))) ? ' on' : ''), onclick: () => key === 'lists' ? openListsSheet() : go(key) },
     el('span', { class: 'tab-icon', text: icon }), el('span', { text: label }));
@@ -361,10 +362,30 @@ function openListsSheet() {
     item('completed', 'Completed'), item('trash', 'Trash'),
     el('div', { class: 'sheet-foot' },
       el('button', { class: 'link', text: 'Sync now', onclick: () => { sheet.hidden = true; store.sync(); } }),
+      el('button', { class: 'link', text: 'Skin', onclick: openSkinSheet }),
       A.hasSignedInBefore() ? el('button', { class: 'link', text: 'Sign out', onclick: () => { A.signOut(); location.reload(); } }) : null,
       el('div', { class: 'hint', text: `This device: ${store.device.name} (${store.device.id})` }))));
   sheet.hidden = false;
   sheet.onclick = e => { if (e.target === sheet) sheet.hidden = true; };
+}
+
+/** A miniature of PIM in a skin's colours (the tile carries data-skin, so the skin's CSS variables apply inside it). */
+function skinPreview(id) {
+  const row = (w, sel) => el('div', { class: 'sp-row' + (sel ? ' sel' : '') }, el('i'), el('b', { style: `width:${w}%` }));
+  return el('div', { class: 'skin-prev', 'data-skin': id }, el('div', { class: 'sp-side' }),
+    el('div', { class: 'sp-main' }, el('div', { class: 'sp-title' }), row(70), row(55, true), row(80), row(45)));
+}
+
+/** Skin picker: tap a tile and the whole page switches at once. Saved on this device only. */
+function openSkinSheet() {
+  const S = window.PIMSkins;
+  const tiles = S.list.map(s => el('button', { class: 'skin-tile' + (S.current.id === s.id ? ' on' : ''), 'aria-pressed': S.current.id === s.id ? 'true' : 'false',
+    onclick: () => { S.set(s.id); render(); openSkinSheet(); } },
+    skinPreview(s.id),
+    el('div', { class: 'skin-name' }, el('span', { text: s.name }), S.current.id === s.id ? el('em', { text: '✓ In use' }) : null),
+    el('div', { class: 'skin-mood', text: s.mood })));
+  sheetCard('Skin', el('div', { class: 'hint', text: 'A skin changes the colours only; your tasks stay the same. Saved on this device.' }),
+    el('div', { class: 'skin-grid' }, ...tiles));
 }
 
 function go(key) { view = key; selected = null; quickDate = null; localStorage.setItem('pim.view', key); render(); }
