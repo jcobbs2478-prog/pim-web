@@ -210,6 +210,21 @@ export class Store extends EventTarget {
     if (tasks.length) this.changed();
   }
 
+  // ---- drag to reorder (same numbering as PIM on the PC: SortOrder = (position + 1) x 2^32) ------------
+
+  /** Gives the tasks the order of `ids` (the open tasks of one list, top to bottom). */
+  reorderTasks(ids) {
+    const now = D.nowString();
+    ids.forEach((id, i) => { const t = this.task(id); if (t && t.SortOrder !== (i + 1) * SORT_STEP) Object.assign(t, { SortOrder: (i + 1) * SORT_STEP, Modified: now }); });
+    this.changed();
+  }
+
+  /** Gives the lists (not the Inbox) the order of `ids`. */
+  reorderLists(ids) {
+    ids.forEach((id, i) => { const l = this.list(id); if (l) l.SortOrder = (i + 1) * SORT_STEP; });
+    this.changed();
+  }
+
   /** Moves each task to its list and clears its "file to" choice. */
   fileTasks(plan) {
     for (const { task, list } of plan) {

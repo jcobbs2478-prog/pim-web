@@ -6,6 +6,7 @@ import * as H from './habits.js';
 import * as I from './inbox.js';
 import * as G from './graph.js';
 import * as R from './reminders.js';
+import * as S from './sortable.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
 const store = new Store({ demo });
@@ -64,7 +65,9 @@ function sections() {
   if (view === 'completed') return [{ title: '', tasks: store.live.filter(t => t.Completed).sort((a, b) => (b.CompletedTime || '').localeCompare(a.CompletedTime || '')) }];
   if (view === 'trash') return [{ title: '', tasks: store.data.tasks.filter(t => t.Deleted) }];
   const listId = view === 'inbox' ? store.inbox.Id : view.startsWith('list:') ? view.slice(5) : null;
-  const tasks = store.open.filter(t => listId === null || t.ListId === listId).sort(sortTasks);
+  // A list shows its own order, as on the PC (drag the grip to change it); "All" sorts by date.
+  const tasks = store.open.filter(t => listId === null || t.ListId === listId)
+    .sort(listId === null ? sortTasks : (a, b) => (a.SortOrder || 0) - (b.SortOrder || 0));
   return [{ title: '', tasks }];
 }
 function counts() {
@@ -79,7 +82,9 @@ function counts() {
 }
 
 // ---- rendering ---------------------------------------------------------------------------------------
+let renderLater = false;
 function render() {
+  if (S.dragging) { renderLater = true; return; }   // never redraw under a finger that is dragging
   document.title = `PIM - ${viewTitle()}`;
   renderNav();
   renderMain();
@@ -87,7 +92,9 @@ function render() {
 }
 
 function navItem(key, label, count, color, showZero = false) {
-  return el('button', { class: 'nav-item' + (view === key ? ' on' : ''), onclick: () => go(key) },
+  const isList = key.startsWith('list:');
+  return el('button', { class: 'nav-item' + (view === key ? ' on' : ''), 'data-list': isList ? key.slice(5) : null, onclick: () => go(key) },
+    isList ? el('span', { class: 'grip', 'aria-label': 'Drag to move', text: '⋮⋮' }) : null,
     color ? el('span', { class: 'dot', style: `background:${color}` }) : null,
     el('span', { class: 'nav-label', text: label }), count || (showZero && count === 0) ? el('span', { class: 'count', text: String(count) }) : null);
 }
@@ -142,7 +149,9 @@ function row(t) {
   const done = t.Completed;
   const meta = [D.label(t), t.ReminderMinutes != null && t.StartDate ? '🔔' : '', t.Repeat ? '↻' : '', t.Items?.length ? `${t.Items.filter(i => i.Done).length}/${t.Items.length}` : '', view.startsWith('list:') ? '' : list?.Name ?? '']
     .filter(Boolean).join('  ·  ');
-  return el('div', { class: 'row' + (selected === t.Id ? ' sel' : '') + (done ? ' done' : ''), onclick: () => select(t.Id) },
+  const manual = !done && (view === 'inbox' || view.startsWith('list:'));
+  return el('div', { class: 'row' + (selected === t.Id ? ' sel' : '') + (done ? ' done' : ''), 'data-id': manual ? t.Id : null, onclick: () => select(t.Id) },
+    manual ? el('span', { class: 'grip', 'aria-label': 'Drag to move', text: '⋮⋮' }) : null,
     el('button', { class: `check ${PRIORITY[t.Priority]?.[1] ?? 'p-none'}` + (done ? ' on' : ''), 'aria-label': done ? 'Mark not done' : 'Mark done',
       onclick: e => { e.stopPropagation(); if (t.Deleted) return; store.setCompleted(t, !t.Completed); } }, done ? '✓' : ''),
     el('div', { class: 'row-text' }, el('div', { class: 'row-title', text: t.Title || '(untitled)' }),
@@ -392,7 +401,8 @@ function renderDetail() {
     : t.IsAllDay ? 'All-day tasks remind at 9:00 AM.' : '';
   const listSel = el('select', { onchange: e => store.update(t, { ListId: e.target.value, SectionId: null }) },
     ...store.lists.map(l => el('option', { value: l.Id, selected: l.Id === t.ListId, text: l.Name })));
-  const items = (t.Items || []).map((it, i) => el('label', { class: 'item' + (it.Done ? ' done' : '') },
+  const items = (t.Items || []).map((it, i) => el('label', { class: 'item' + (it.Done ? ' done' : ''), 'data-i': String(i) },
+    el('span', { class: 'grip', 'aria-label': 'Drag to move', text: '⋮⋮' }),
     el('input', { type: 'checkbox', checked: it.Done, onchange: e => { const copy = t.Items.map((x, j) => j === i ? { ...x, Done: e.target.checked } : x); store.update(t, { Items: copy }); } }),
     el('span', { text: it.Title })));
   const addItem = el('input', { class: 'add-item', placeholder: '+ Add checklist item', enterkeyhint: 'done' });
@@ -426,7 +436,8 @@ function renderDetail() {
 function openListsSheet() {
   const sheet = $('#sheet');
   const c = counts();
-  const item = (key, label, count, color) => el('button', { class: 'sheet-item', onclick: () => { sheet.hidden = true; go(key); } },
+  const item = (key, label, count, color) => el('button', { class: 'sheet-item', 'data-list': key.startsWith('list:') ? key.slice(5) : null, onclick: () => { sheet.hidden = true; go(key); } },
+    key.startsWith('list:') ? el('span', { class: 'grip', 'aria-label': 'Drag to move', text: '⋮⋮' }) : null,
     color ? el('span', { class: 'dot', style: `background:${color}` }) : null, el('span', { class: 'nav-label', text: label }), count ? el('span', { class: 'count', text: String(count) }) : null);
   sheet.replaceChildren(el('div', { class: 'sheet-card' },
     el('div', { class: 'sheet-head' }, el('span', { text: 'Lists' }), el('button', { class: 'link', text: 'Done', onclick: () => (sheet.hidden = true) })),
@@ -524,9 +535,33 @@ if (demo) window.__pimShowReminder = showReminder;   // demo only: lets the UI t
 function alertsLabel() { return !('Notification' in window) ? null : Notification.permission === 'granted' ? 'Alerts: on' : Notification.permission === 'denied' ? 'Alerts: blocked in Settings' : 'Turn on alerts'; }
 async function turnOnAlerts() { try { await Notification.requestPermission(); } catch { /* not allowed here */ } openListsSheet(); }
 
+// ---- drag to reorder (tasks in a list, checklist items, lists) -------------------------------------------
+const idsIn = (box, sel, attr) => [...box.querySelectorAll(sel)].map(r => r.getAttribute(attr));
+S.sortable($('#list'), '.row[data-id]', '.grip', (f, t) => store.reorderTasks(S.moved(idsIn($('#list'), '.row[data-id]', 'data-id'), f, t)));
+S.sortable($('#detail'), '.item[data-i]', '.grip', (f, to) => { const t = selected && store.task(selected); if (t) store.update(t, { Items: S.moved(t.Items, f, to) }); });
+S.sortable($('#sidebar'), '.nav-item[data-list]', '.grip', (f, t) => store.reorderLists(S.moved(idsIn($('#sidebar'), '.nav-item[data-list]', 'data-list'), f, t)));
+S.sortable($('#sheet'), '.sheet-item[data-list]', '.grip', (f, t) => { store.reorderLists(S.moved(idsIn($('#sheet'), '.sheet-item[data-list]', 'data-list'), f, t)); openListsSheet(); });
+document.addEventListener('pointerup', () => { if (renderLater) { renderLater = false; setTimeout(render, 0); } }, true);
+document.addEventListener('pointercancel', () => { if (renderLater) { renderLater = false; setTimeout(render, 0); } }, true);
+
 // ---- start -------------------------------------------------------------------------------------------
 store.addEventListener('data', render);
-store.addEventListener('status', () => { renderStatus(); if (!store.data.tasks.length) renderMain(); });
+store.addEventListener('status', () => { renderStatus(); if (!store.data.tasks.length) renderMain(); if (store.status.state === 'signin') renewSignIn(); });
+
+/**
+ * Microsoft ends a browser app's sign-in after 24 hours. A page left open longer (a Home Screen / Dock app that is
+ * never closed) then stopped syncing until it was reopened, because only reopening renewed it (seen on the MacBook,
+ * 2026-12-21). Now the open page renews it itself: a quick trip to Microsoft and back, at most every 10 minutes,
+ * never while you are typing or dragging.
+ */
+function renewSignIn() {
+  if (demo || !A.hasSignedInBefore() || S.dragging) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (Date.now() - Number(localStorage.getItem('pim.silentAt') || 0) < 10 * 60000) return;
+  localStorage.setItem('pim.silentAt', String(Date.now()));
+  A.startSignIn(true);
+}
 setupQuickAdd();
 render();
 renderStatus();

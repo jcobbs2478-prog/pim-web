@@ -60,3 +60,15 @@ for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`
   for anything that fell due in the last 30 minutes and was not shown. A web page cannot ring while it is closed; Lists > *Turn on alerts*
   also sends a system notification when the page is in the background (iOS: only from the Home Screen app). The alarm that rings with
   the app closed is the "PIM Reminders" calendar, which needs the Outlook account's calendars switched on in that device's Calendar app.
+
+## Drag to reorder, and staying signed in (2026-12-21)
+
+- **Drag to reorder** with the grip (⋮⋮) at the left of a row: tasks inside a list (and the Inbox), checklist items in a
+  task's details, and the lists themselves (iPad sidebar, phone Lists sheet). Works with a finger or a mouse (Pointer
+  Events; `js/sortable.js`); the view scrolls while the finger is held near its top or bottom edge. Same numbering as
+  the PC (`SortOrder` = position x 2^32), so the order syncs both ways. A list now shows its own order, like the PC;
+  "All", "Today" and "Next 7" still sort by date. Test: `tests/ui_drag.py` (real pointer drags, demo data).
+- **Sign-in renewal:** Microsoft ends a browser app's sign-in after 24 hours. A Home Screen / Dock app left open longer
+  showed "Sign in to sync" and stopped picking up changes until it was reopened (the MacBook's app had run since
+  Dec 20, 17:25). The open page now renews it by itself (a quick trip to Microsoft and back, at most every 10 minutes,
+  never while typing or dragging).

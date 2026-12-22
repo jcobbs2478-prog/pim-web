@@ -225,3 +225,10 @@ html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .rem-title { font-size: 17px; font-weight: 600; margin: 6px 0 2px; }
 .rem-when { color: var(--muted); font-size: 13px; }
 .rem-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---- drag to reorder ----------------------------------------------------------------------------------- */
+.grip { flex: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; color: var(--muted); opacity: .75;
+  font-size: 18px; letter-spacing: -4px; line-height: 1; min-width: 22px; text-align: center; padding: 10px 8px 10px 0; margin-left: -6px; }
+.dragging { position: relative; z-index: 6; background: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); border-radius: 10px; }
+.dragging .grip { cursor: grabbing; opacity: 1; }
+.shifting { transition: transform .12s ease; }
