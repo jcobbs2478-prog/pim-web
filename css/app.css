@@ -232,3 +232,5 @@ html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .dragging { position: relative; z-index: 6; background: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); border-radius: 10px; }
 .dragging .grip { cursor: grabbing; opacity: 1; }
 .shifting { transition: transform .12s ease; }
+.item .pos { width: 40px; flex: none; text-align: center; font-size: 14px; color: var(--muted); padding: 4px 2px; border: 1px solid var(--line); border-radius: 7px; background: transparent; }
+.item .pos:focus { color: var(--text); border-color: var(--accent); outline: none; }

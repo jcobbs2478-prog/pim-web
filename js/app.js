@@ -401,9 +401,20 @@ function renderDetail() {
     : t.IsAllDay ? 'All-day tasks remind at 9:00 AM.' : '';
   const listSel = el('select', { onchange: e => store.update(t, { ListId: e.target.value, SectionId: null }) },
     ...store.lists.map(l => el('option', { value: l.Id, selected: l.Id === t.ListId, text: l.Name })));
-  const items = (t.Items || []).map((it, i) => el('label', { class: 'item' + (it.Done ? ' done' : ''), 'data-i': String(i) },
+  // The number box: type a new position (e.g. 2 at item 120) and the item moves there.
+  const moveTo = (i, box) => {
+    const n = parseInt(box.value, 10);
+    if (!(n > 0) || n - 1 === i) { box.value = String(i + 1); return; }
+    store.update(t, { Items: S.moved(t.Items, i, Math.min(n, t.Items.length) - 1) });
+  };
+  const items = (t.Items || []).map((it, i) => el('label', { class: 'item' + (it.Done ? ' done' : ''), 'data-i': String(i), for: `ci-${i}` },
     el('span', { class: 'grip', 'aria-label': 'Drag to move', text: '⋮⋮' }),
-    el('input', { type: 'checkbox', checked: it.Done, onchange: e => { const copy = t.Items.map((x, j) => j === i ? { ...x, Done: e.target.checked } : x); store.update(t, { Items: copy }); } }),
+    el('input', { class: 'pos', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', enterkeyhint: 'done', maxlength: '4', value: String(i + 1),
+      'aria-label': `Position ${i + 1}. Type a number to move this item there.`,
+      onfocus: e => e.target.select(), onclick: e => e.stopPropagation(),
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
+      onchange: e => moveTo(i, e.target) }),
+    el('input', { type: 'checkbox', id: `ci-${i}`, checked: it.Done, onchange: e => { const copy = t.Items.map((x, j) => j === i ? { ...x, Done: e.target.checked } : x); store.update(t, { Items: copy }); } }),
     el('span', { text: it.Title })));
   const addItem = el('input', { class: 'add-item', placeholder: '+ Add checklist item', enterkeyhint: 'done' });
   addItem.addEventListener('keydown', e => {
