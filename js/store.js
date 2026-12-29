@@ -7,6 +7,7 @@ import * as E from './engine.js';
 import * as G from './graph.js';
 import * as D from './dates.js';
 import * as H from './habits.js';
+import { merge3 } from './checklist.js';
 
 const KEY = 'pim.state';          // { device, replica, data, others, pending } kept together so they never disagree
 const emptyData = () => ({ lists: [], tasks: [], habits: [], checkIns: [], focus: [] });
@@ -93,6 +94,7 @@ export class Store extends EventTarget {
     try {
       const fetched = await this.fetchOthers();                       // 1. network
       for (const [k, v] of Object.entries(fetched)) this.others[k] = v; // 2. no awaits from here...
+      this.mergeChecklists();                                          // a checklist edited here AND elsewhere: item by item
       const local = E.stampLocal(this.replica, this.data, this.clock);
       if (local) { this.pending = true; this.version++; }
       let incoming = false;
@@ -110,6 +112,26 @@ export class Store extends EventTarget {
     } finally {
       this.running = false;
       if (this.again) { this.again = false; this.sync(); }
+    }
+  }
+
+  /**
+   * A checklist edited here since the last sync, while another device saved a newer version of it: apply this device's
+   * changes on top of the newer version, instead of letting the whole older list replace it (Items is one field and the
+   * newer stamp wins). Seen 2026-12-29: items added on the phone vanished from the phone that was used at the store.
+   */
+  mergeChecklists() {
+    for (const t of this.data.tasks) {
+      const mine = this.replica.Records['task:' + t.Id]?.Items;
+      if (!mine || E.jsonEq(mine.v ?? [], t.Items ?? [])) continue;  // not edited here since the last sync
+      let newest = null;
+      for (const o of Object.values(this.others)) {
+        const f = o.replica?.Records?.['task:' + t.Id]?.Items;
+        if (f && E.compareStamp(f, mine) > 0 && (!newest || E.compareStamp(f, newest) > 0)) newest = f;
+      }
+      if (!newest) continue;
+      t.Items = merge3(mine.v ?? [], t.Items ?? [], newest.v ?? []);
+      this.clock.observe(newest.t);                                  // so the merged list is stamped newer, even if this clock is behind
     }
   }
 

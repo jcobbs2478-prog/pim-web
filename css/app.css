@@ -252,3 +252,5 @@ html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .add-top .pos { width: 52px; text-align: center; font-size: 15px; color: var(--text); padding: 7px 2px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
 .add-top .pos:focus { border-color: var(--accent); outline: none; }
 .add-top .pos::placeholder { color: var(--muted); }
+
+.stale-warn { margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--orange); color: var(--text); font-size: 14px; }

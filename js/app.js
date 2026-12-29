@@ -450,6 +450,8 @@ function renderDetail() {
       el('button', { class: 'link', text: '‹ Back', onclick: () => select(null) }),
       el('button', { class: 'link', text: t.Completed ? 'Mark not done' : 'Mark done', onclick: () => store.setCompleted(t, !t.Completed) })),
     titleBox,
+    !demo && t.Items?.length && store.status.state !== 'synced' && store.status.state !== 'syncing'
+      ? el('div', { class: 'stale-warn', role: 'status', text: `Not synced (${store.status.text || 'waiting'}). This list may be out of date until the line at the top says Synced.` }) : null,
     t.Items?.length || itemNote?.id === t.Id ? addTop : null,
     el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Date' }), dateIn, timeIn,
       el('button', { class: 'chip', text: 'Clear', onclick: () => store.update(t, { StartDate: null, DueDate: null, IsAllDay: true }) })),
@@ -507,12 +509,20 @@ function editItemSheet(t, i) {
     if (title !== it.Title) store.update(t, { Items: t.Items.map((x, j) => j === i ? { ...x, Title: title } : x) });
   };
   const remove = () => { close(); store.update(t, { Items: t.Items.filter((_, j) => j !== i) }); };
-  sheetCard('Edit item', input,
+  // "Save" here once renamed the item when a new one was meant (2026-12-29), so the two choices are spelled out.
+  const addNew = () => {
+    const title = input.value.trim();
+    if (!title || title === it.Title) { addBelowSheet(t, i); return; }
+    const at = insertItem(t, title, i + 1);
+    addBelowSheet(t, at, `Added “${title}” as item ${at + 1}; “${it.Title}” is still item ${i + 1}. Add another, or tap Done.`);
+  };
+  sheetCard(`Item ${i + 1}: ${it.Title}`, input,
+    el('div', { class: 'hint', text: `Rename replaces “${it.Title}”. To keep it and add something new, tap Add as a new item.` }),
     el('div', { class: 'chips' },
-      el('button', { class: 'chip on', text: 'Save', onclick: save }),
+      el('button', { class: 'chip on', text: 'Rename', onclick: save }),
+      el('button', { class: 'chip on', text: '+ Add as a new item', onclick: addNew }),
       el('button', { class: 'chip danger', text: 'Delete item', onclick: remove }),
-      el('button', { class: 'chip', text: 'Cancel', onclick: close })),
-    el('div', { class: 'chips' }, el('button', { class: 'chip', text: `+ Add an item below this one`, onclick: () => addBelowSheet(t, i) })));
+      el('button', { class: 'chip', text: 'Cancel', onclick: close })));
   input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
   input.focus(); input.select();
 }
@@ -638,7 +648,10 @@ document.addEventListener('pointercancel', () => { if (renderLater) { renderLate
 
 // ---- start -------------------------------------------------------------------------------------------
 store.addEventListener('data', render);
-store.addEventListener('status', () => { renderStatus(); if (!store.data.tasks.length) renderMain(); if (store.status.state === 'signin') renewSignIn(); });
+let wasOk = null;   // redraw the details (for the "Not synced" warning) only when that changes, and never while typing
+const okNow = () => ['synced', 'syncing'].includes(store.status.state);
+store.addEventListener('status', () => { renderStatus();
+  if (okNow() !== wasOk && selected && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { wasOk = okNow(); renderDetail(); } if (!store.data.tasks.length) renderMain(); if (store.status.state === 'signin') renewSignIn(); });
 
 /**
  * Microsoft ends a browser app's sign-in after 24 hours. A page left open longer (a Home Screen / Dock app that is
