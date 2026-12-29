@@ -9,7 +9,7 @@ import * as D from './dates.js';
 import * as H from './habits.js';
 import { merge3 } from './checklist.js';
 
-const KEY = 'pim.state';          // { device, replica, data, others, pending } kept together so they never disagree
+const KEY = 'pim.state';          // { device, replica, data, others (eTags only), lastOwn, pending } kept together so they never disagree
 const emptyData = () => ({ lists: [], tasks: [], habits: [], checkIns: [], focus: [] });
 const SORT_STEP = 2 ** 32;
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -46,7 +46,12 @@ export class Store extends EventTarget {
     this.device = saved?.device ?? { id: newId().slice(0, 8), name: deviceName() };
     this.replica = saved?.replica ?? E.newReplica(this.device.id, this.device.name);
     this.data = { ...emptyData(), ...(saved?.data ?? {}) };
-    this.others = saved?.others ?? {};      // device folder or file -> { etag, replica }
+    // device folder or file -> { etag, replica }. Only the eTags are kept on the device: the full copies of every other
+    // device's file came to ~6-7 MB, over Safari's 5 MB, so saving failed silently and a relaunched app came back with an
+    // old list (2026-12-29). Their contents are already merged into this.replica, which is what is kept.
+    this.others = Object.fromEntries(Object.entries(saved?.others ?? {}).map(([k, v]) => [k, { etag: v?.etag }]));
+    this.lastOwn = saved?.lastOwn ?? '';   // name of this device's newest file in OneDrive that this.replica includes
+    this.storageProblem = null;
     this.pending = saved?.pending ?? false;
     // A replica saved by the previous version: drop records it did not know (habits it may have marked deleted by
     // mistake); the next sync brings the real ones back from the PCs' files, and this device republishes.
@@ -67,9 +72,12 @@ export class Store extends EventTarget {
   persist() {
     if (this.demo) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ device: this.device, replica: this.replica, data: this.data, others: this.others, pending: this.pending }));
+      const others = Object.fromEntries(Object.entries(this.others).map(([k, v]) => [k, { etag: v.etag }]));
+      localStorage.setItem(KEY, JSON.stringify({ device: this.device, replica: this.replica, data: this.data, others, lastOwn: this.lastOwn, pending: this.pending }));
+      this.storageProblem = null;
     } catch (e) {
       // Storage full or blocked (private browsing). The edit is still in memory and syncs; only the offline copy is behind.
+      this.storageProblem = e.name;
       this.setStatus('problem', `Could not keep a copy on this device: ${e.name}`);
     }
   }
@@ -94,18 +102,19 @@ export class Store extends EventTarget {
     this.setStatus('syncing', 'Syncing...');
     try {
       const fetched = await this.fetchOthers();                       // 1. network
-      for (const [k, v] of Object.entries(fetched)) this.others[k] = v; // 2. no awaits from here...
+      for (const [k, v] of Object.entries(fetched)) { this.others[k] = v; if (v.ownName) this.lastOwn = v.ownName; } // 2. no awaits from here...
       this.mergeChecklists();                                          // a checklist edited here AND elsewhere: item by item
       const local = E.stampLocal(this.replica, this.data, this.clock);
       if (local) { this.pending = true; this.version++; }
       let incoming = false;
-      for (const o of Object.values(this.others)) incoming = E.merge(this.replica, o.replica) || incoming;
+      for (const o of Object.values(this.others)) if (o.replica) incoming = E.merge(this.replica, o.replica) || incoming;
       this.clock.observe(this.replica.MaxT);
       if (incoming) this.data = E.materialize(this.replica);
       this.persist();                                                   // ...to here
       if (incoming) this.emit('data');
       if (this.pending) await this.publish();                          // 3. upload own edits
-      const n = Object.keys(this.others).length, bad = Object.keys(this.skipped).length, miss = Object.keys(this.missed).length;
+      const n = Object.keys(this.others).filter(k => k !== 'self').length, bad = Object.keys(this.skipped).length, miss = Object.keys(this.missed).length;
+      if (this.storageProblem) { this.setStatus('problem', `Synced, but this device could not keep a copy (${this.storageProblem}). Keep the app open until this clears.`); return; }
       if (miss) { this.setStatus('problem', `Not up to date: changes from ${miss} other device${miss === 1 ? '' : 's'} could not be downloaded (weak signal?). Trying again every 15 seconds.`); return; }
       this.setStatus('synced', `Synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${n} other device${n === 1 ? '' : 's'}${bad ? ` (${bad} unreadable file${bad === 1 ? '' : 's'} skipped)` : ''}`);
     } catch (e) {
@@ -142,7 +151,13 @@ export class Store extends EventTarget {
     const out = {};
     for (const item of await G.children('devices')) {
       let key = null, file = null;
-      if (item.folder && item.name !== this.base) {
+      if (item.folder && item.name === this.base) {
+        // This device's own newest file, if it is newer than what this device has kept: edits it uploaded but could not
+        // keep (storage full, or the app was closed before saving) come back from there.
+        const versions = (await G.children(`devices/${item.name}`)).filter(v => v.file && /^v\d+\.json$/.test(v.name)).sort((a, b) => E.ordinal(b.name, a.name));
+        if (!versions[0] || E.ordinal(versions[0].name, this.lastOwn) <= 0) continue;
+        key = 'self'; file = versions[0];
+      } else if (item.folder) {
         const versions = (await G.children(`devices/${item.name}`)).filter(v => v.file && /^v\d+\.json$/.test(v.name)).sort((a, b) => E.ordinal(b.name, a.name));
         key = item.name; file = versions[0];
       } else if (item.file && item.name.endsWith('.json') && item.name !== `${this.base}.json`) {
@@ -154,7 +169,7 @@ export class Store extends EventTarget {
         const why = E.problem(replica);
         if (why) { this.skipped[key] = why; continue; }                 // a bad file is skipped and reported, never merged
         delete this.skipped[key];
-        out[key] = { etag: file.eTag, replica };
+        out[key] = key === 'self' ? { etag: file.eTag, replica, ownName: file.name } : { etag: file.eTag, replica };
         delete this.missed[key];
       } catch {
         // half-arrived, just deleted, or a weak signal: next pass tries again. Counted, so the page never claims to be
@@ -172,6 +187,7 @@ export class Store extends EventTarget {
     const name = `v${n.getUTCFullYear()}${p(n.getUTCMonth() + 1)}${p(n.getUTCDate())}${p(n.getUTCHours())}${p(n.getUTCMinutes())}${p(n.getUTCSeconds())}${p(n.getUTCMilliseconds(), 3)}.json`;
     const folder = `devices/${this.base}`;
     await G.put(`${folder}/${name}`, snapshot);
+    this.lastOwn = name;
     const old = (await G.children(folder)).map(i => i.name).filter(x => /^v\d+\.json$/.test(x)).sort((a, b) => E.ordinal(b, a)).slice(2);
     for (const x of old) await G.remove(`${folder}/${x}`);
     if (this.version === ver) { this.pending = false; this.persist(); }

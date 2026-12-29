@@ -41,4 +41,11 @@ const s2 = new Store(); s2.sync = async () => {};
 s2.data = E.materialize(E.clone(s.replica)); s2.replica = E.clone(s.replica);
 const before = titles(s2.data.tasks[0].Items); s2.others = s.others; s2.mergeChecklists();
 ok('no local edit: data untouched', titles(s2.data.tasks[0].Items) === before);
+// Saving keeps only the other devices' eTags (their full files made the saved state too big for Safari's 5 MB).
+s.persist();
+const saved = JSON.parse(mem.get('pim.state'));
+ok('saved state holds no copies of other devices\' files', Object.values(saved.others).every(o => o.replica === undefined) && saved.others['iPhone-p2'].etag === '1');
+const s3 = new Store();
+ok('reloaded: eTags kept, no replicas', s3.others['iPhone-p2'].etag === '1' && s3.others['iPhone-p2'].replica === undefined);
+ok('lastOwn is saved', 'lastOwn' in saved);
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
