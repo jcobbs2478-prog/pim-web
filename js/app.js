@@ -415,18 +415,42 @@ function renderDetail() {
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
       onchange: e => moveTo(i, e.target) }),
     el('input', { type: 'checkbox', id: `ci-${i}`, checked: it.Done, onchange: e => { const copy = t.Items.map((x, j) => j === i ? { ...x, Done: e.target.checked } : x); store.update(t, { Items: copy }); } }),
-    el('span', { text: it.Title })));
+    el('span', { text: it.Title }),
+    el('button', { class: 'item-edit', type: 'button', text: '✎', 'aria-label': `Edit ${it.Title}: rename or delete`,
+      onclick: e => { e.preventDefault(); e.stopPropagation(); editItemSheet(t, i); } })));
   const addItem = el('input', { class: 'add-item', placeholder: '+ Add checklist item', enterkeyhint: 'done' });
   addItem.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !addItem.value.trim()) return;
-    const id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
-    store.update(t, { Items: [...(t.Items || []), { Id: id, Title: addItem.value.trim(), Done: false }] });
+    insertItem(t, addItem.value.trim(), t.Items.length);
   });
+  // The same thing near the top, so a long list (152 groceries) needs no scrolling: type the item, optionally the number
+  // of the item it goes after, and tap Add. Blank = at the end. 0 = at the very top. Stays ready for the next one.
+  const topText = el('input', { class: 'add-item add-top-input', placeholder: '+ Add item', enterkeyhint: 'done', autocomplete: 'off', 'aria-label': 'New checklist item' });
+  const topAfter = el('input', { class: 'pos add-after', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', enterkeyhint: 'done', maxlength: '4', placeholder: 'end', value: addAfter,
+    'aria-label': 'Put the new item after item number (blank: at the end, 0: at the very top)', onfocus: e => e.target.select(),
+    oninput: e => { addAfter = e.target.value.replace(/\D/g, ''); } });
+  const topAdd = () => {
+    const title = topText.value.trim();
+    if (!title) { topText.focus(); return; }
+    const n = topAfter.value.trim() === '' ? t.Items.length : Math.min(parseInt(topAfter.value, 10), t.Items.length);
+    const at = Math.min(Math.max(n, 0), t.Items.length);
+    addAfter = topAfter.value.trim() === '' ? '' : String(at + 1);                // the next one goes after this one
+    itemNote = { id: t.Id, text: `Added “${title}” as item ${at + 1}.` };
+    insertItem(t, title, at);                                                      // redraws the pane
+    $('#detail .add-top-input')?.focus();
+  };
+  topText.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); topAdd(); } });
+  topAfter.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); topAdd(); } });
+  const addTop = el('div', { class: 'add-top-wrap' },
+    el('div', { class: 'add-top' }, topText, el('label', { class: 'after-label' }, el('span', { text: 'after #' }), topAfter),
+      el('button', { class: 'chip on add-top-btn', type: 'button', text: 'Add', onclick: topAdd })),
+    el('div', { class: 'hint', text: itemNote && itemNote.id === t.Id ? itemNote.text : 'Type the item and tap Add. “after #” is the number of the item it goes after: blank = at the end, 0 = at the very top.' }));
   pane.replaceChildren(el('div', { class: 'd-wrap' },
     el('div', { class: 'd-top' },
       el('button', { class: 'link', text: '‹ Back', onclick: () => select(null) }),
       el('button', { class: 'link', text: t.Completed ? 'Mark not done' : 'Mark done', onclick: () => store.setCompleted(t, !t.Completed) })),
     titleBox,
+    t.Items?.length || itemNote?.id === t.Id ? addTop : null,
     el('div', { class: 'field' }, el('span', { class: 'f-label', text: 'Date' }), dateIn, timeIn,
       el('button', { class: 'chip', text: 'Clear', onclick: () => store.update(t, { StartDate: null, DueDate: null, IsAllDay: true }) })),
     el('div', { class: 'field chips' }, quick('Today', 0), quick('Tomorrow', 1), quick('Next week', 7)),
@@ -442,6 +466,55 @@ function renderDetail() {
     /!\[image\]\(pim-image:/.test(t.Notes || '') ? el('div', { class: 'hint', text: 'Pictures in this note show on the PC. Their lines here start with ![image] - leave those lines as they are.' }) : null,
     t.Deleted ? el('button', { class: 'wide', text: 'Restore from Trash', onclick: () => store.restore(t) })
       : el('button', { class: 'wide danger', text: 'Move to Trash', onclick: () => { store.trash(t); select(null); } })));
+}
+
+let addAfter = '';          // the "after #" box of the top Add row, kept between adds
+let itemNote = null;        // { id, text }: what the last add did, shown under the top Add row
+const newItemId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+/** Puts a new checklist item so that `at` items stay above it (0 = first, items.length = last). Returns the index used. */
+function insertItem(t, title, at) {
+  const items = [...(t.Items || [])], i = Math.min(Math.max(at, 0), items.length);
+  items.splice(i, 0, { Id: newItemId(), Title: title, Done: false });
+  store.update(t, { Items: items });
+  return i;
+}
+
+/** From the pencil: add items one after another, each directly below the one before. */
+function addBelowSheet(t, i, note = '') {
+  const input = el('input', { class: 'amount edit-title', type: 'text', placeholder: 'New item', enterkeyhint: 'done', autocomplete: 'off', 'aria-label': 'New item' });
+  const add = () => {
+    const title = input.value.trim();
+    if (!title) { input.focus(); return; }
+    const at = insertItem(t, title, i + 1);
+    addBelowSheet(t, at, `Added “${title}” as item ${at + 1}. Add another below it, or tap Done.`);
+  };
+  sheetCard(`Add below item ${i + 1}`, el('div', { class: 'hint', text: note || `The new item goes between item ${i + 1} and item ${i + 2}.` }), input,
+    el('div', { class: 'chips' }, el('button', { class: 'chip on', text: 'Add', onclick: add }), el('button', { class: 'chip', text: 'Done', onclick: () => ($('#sheet').hidden = true) })));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  input.focus();
+}
+
+/** The pencil on a checklist item: rename it or delete it. */
+function editItemSheet(t, i) {
+  const it = t.Items[i];
+  if (!it) return;
+  const input = el('input', { class: 'amount edit-title', type: 'text', value: it.Title, enterkeyhint: 'done', autocomplete: 'off', 'aria-label': 'Item name' });
+  const close = () => ($('#sheet').hidden = true);
+  const save = () => {
+    const title = input.value.trim();
+    if (!title) { input.focus(); return; }
+    close();
+    if (title !== it.Title) store.update(t, { Items: t.Items.map((x, j) => j === i ? { ...x, Title: title } : x) });
+  };
+  const remove = () => { close(); store.update(t, { Items: t.Items.filter((_, j) => j !== i) }); };
+  sheetCard('Edit item', input,
+    el('div', { class: 'chips' },
+      el('button', { class: 'chip on', text: 'Save', onclick: save }),
+      el('button', { class: 'chip danger', text: 'Delete item', onclick: remove }),
+      el('button', { class: 'chip', text: 'Cancel', onclick: close })),
+    el('div', { class: 'chips' }, el('button', { class: 'chip', text: `+ Add an item below this one`, onclick: () => addBelowSheet(t, i) })));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+  input.focus(); input.select();
 }
 
 function openListsSheet() {
@@ -485,7 +558,7 @@ function openSkinSheet() {
 }
 
 function go(key) { view = key; selected = null; quickDate = null; localStorage.setItem('pim.view', key); render(); }
-function select(id) { selected = id; render(); if (id) $('#detail').scrollTop = 0; }
+function select(id) { if (id !== selected) itemNote = null; selected = id; render(); if (id) $('#detail').scrollTop = 0; }
 
 function renderStatus() {
   const s = store.status, bar = $('#status');

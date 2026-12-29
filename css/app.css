@@ -234,3 +234,21 @@ html.float #tabs { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .shifting { transition: transform .12s ease; }
 .item .pos { width: 40px; flex: none; text-align: center; font-size: 14px; color: var(--muted); padding: 4px 2px; border: 1px solid var(--line); border-radius: 7px; background: transparent; }
 .item .pos:focus { color: var(--text); border-color: var(--accent); outline: none; }
+
+/* The pencil at the right of a checklist item (rename or delete). */
+.item-edit { flex: none; margin-left: auto; min-width: 40px; min-height: 36px; border-radius: 8px; color: var(--muted); font-size: 18px; line-height: 1; }
+.item > span:not(.grip) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.chip.danger { color: var(--red); border-color: var(--red); }
+.edit-title { width: 100%; }
+
+/* The Add row near the top of a task's details: text, "after #" number, Add. */
+.add-top { display: flex; align-items: center; gap: 8px; }
+.add-top .add-item { flex: 1 1 auto; min-width: 0; }
+.after-label { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 13px; }
+.add-top .pos { width: 52px; }
+.add-top-btn { flex: none; padding: 8px 16px; }
+.add-top-wrap { margin: 4px 0 8px; }
+.add-top-wrap .hint { margin-top: 4px; }
+.add-top .pos { width: 52px; text-align: center; font-size: 15px; color: var(--text); padding: 7px 2px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
+.add-top .pos:focus { border-color: var(--accent); outline: none; }
+.add-top .pos::placeholder { color: var(--muted); }

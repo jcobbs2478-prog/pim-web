@@ -72,3 +72,14 @@ for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`
   showed "Sign in to sync" and stopped picking up changes until it was reopened (the MacBook's app had run since
   Dec 20, 17:25). The open page now renews it by itself (a quick trip to Microsoft and back, at most every 10 minutes,
   never while typing or dragging).
+
+## Checklist editing: pencil, Add near the top, add at any position (2026-12-29)
+
+- **Pencil (✎)** at the right of every checklist item: opens *Edit item* with the name in a box (**Save** renames, **Delete item**
+  removes it, **Cancel**), and **+ Add an item below this one**, which keeps adding items one under another until *Done*.
+- **Add row under the task's title** (shown whenever the task has a checklist), so a 152-item list needs no scrolling:
+  type the item, tap **Add** (or Enter). The small **after #** box is the number of the item it goes after: blank = at the end,
+  0 = at the very top, 10 = between item 10 and item 11. After an add, the box moves on to the new item's number, so the next
+  one lands right behind it. A line under the row says where the last item went. The old box at the bottom still works.
+- All of it is the same `Items` field the PC edits, so renames, deletes and inserts sync both ways (Groceries in Outlook
+  follows within a minute). Test: `python tests/ui_edit.py <base url> shots`.
