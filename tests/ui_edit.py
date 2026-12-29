@@ -61,6 +61,10 @@ with sync_playwright() as p:
     pg.locator("#sheet .chip", has_text="Done").click()
     ids = pg.evaluate("window.__pimStore.data.tasks.find(t=>t.Title==='Pick up groceries').Items.map(i=>i.Id)")
     check("every item has its own id", len(ids) == len(set(ids)) and all(ids), str(len(ids)))
+    # a list called Groceries opens onto its biggest checklist
+    pg.evaluate("(()=>{const s=window.__pimStore;s.data.lists.push({Id:'gro',Name:'Groceries',Color:'#7CB342',ViewMode:'list',SortOrder:9,IsInbox:false,Sections:[]});s.data.tasks.find(t=>t.Title==='Pick up groceries').ListId='gro';s.changed();})()")
+    pg.locator("#detail .link", has_text="Back").click(); pg.locator("#tabs .tab", has_text="Lists").click(); pg.locator("#sheet .sheet-item", has_text="Groceries").click(); pg.wait_for_timeout(200)
+    check("Groceries list opens straight onto the checklist", pg.locator("#detail .item").count() > 0 and pg.locator("#detail .d-title").input_value() == "Pick up groceries")
     check("no page errors", not errors, str(errors))
     b.close()
 print("ALL PASS" if all(ok) else "SOME FAILED"); sys.exit(0 if all(ok) else 1)

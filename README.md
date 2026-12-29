@@ -83,3 +83,4 @@ for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`
   one lands right behind it. A line under the row says where the last item went. The old box at the bottom still works.
 - All of it is the same `Items` field the PC edits, so renames, deletes and inserts sync both ways (Groceries in Outlook
   follows within a minute). Test: `python tests/ui_edit.py <base url> shots`.
+- Opening a list named **Groceries** goes straight to its biggest checklist (‹ Back returns to the list's tasks).

@@ -557,7 +557,15 @@ function openSkinSheet() {
     el('div', { class: 'skin-grid' }, ...tiles));
 }
 
-function go(key) { view = key; selected = null; quickDate = null; localStorage.setItem('pim.view', key); render(); }
+function go(key) {
+  view = key; selected = null; quickDate = null; localStorage.setItem('pim.view', key);
+  // The Groceries list opens straight onto its biggest checklist: the checklist is what you came for.
+  if (key.startsWith('list:') && /^groceries$/i.test(store.list(key.slice(5))?.Name || '')) {
+    const big = store.open.filter(t => t.ListId === key.slice(5) && t.Items?.length).sort((a, b) => b.Items.length - a.Items.length)[0];
+    if (big) selected = big.Id;
+  }
+  render();
+}
 function select(id) { if (id !== selected) itemNote = null; selected = id; render(); if (id) $('#detail').scrollTop = 0; }
 
 function renderStatus() {
