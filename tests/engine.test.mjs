@@ -84,7 +84,7 @@ check('problem: Records null', problem({ Records: null }) === 'no records');
 check('problem: null record', problem({ Records: { 'task:1': null } }) !== null);
 check('problem: null field', problem({ Records: { 'task:1': { Title: null } } }) !== null);
 check('problem: field without a stamp', problem({ Records: { 'task:1': { Title: { v: 'x' } } } }) !== null);
-check('problem: newer format', problem({ Format: 3, Records: {} }) === 'unsupported format');
+check('problem: newer format', problem({ Format: 4, Records: {} }) === 'unsupported format');
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail);

@@ -7,7 +7,6 @@ import * as E from './engine.js';
 import * as G from './graph.js';
 import * as D from './dates.js';
 import * as H from './habits.js';
-import { merge3 } from './checklist.js';
 
 const KEY = 'pim.state';          // { device, replica, data, others (eTags only), lastOwn, pending } kept together so they never disagree
 const emptyData = () => ({ lists: [], tasks: [], habits: [], checkIns: [], focus: [] });
@@ -38,12 +37,59 @@ function loadSaved() {
   }
 }
 
+// ---- IndexedDB: the main copy kept on this device (2026-12-29) --------------------------------------------------
+// localStorage holds only ~5 MB on Safari, and a save that does not fit fails. That is how the grocery list was lost: the
+// phone kept relaunching from an old copy. IndexedDB holds hundreds of MB. Every save goes to both; at start the page
+// shows the localStorage copy at once, then takes the IndexedDB copy if it is newer (each save has a sequence number).
+const DB = 'pim', OS = 'state', LS_LIMIT = 1_500_000;   // characters; about 3 MB of Safari's 5 MB
+function idb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('no IndexedDB')); return; }
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(OS);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(db) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(OS, 'readonly').objectStore(OS).get(KEY);
+    req.onsuccess = () => resolve(req.result ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbPut(db, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OS, 'readwrite');
+    tx.objectStore(OS).put(value, KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
+  });
+}
+
 export class Store extends EventTarget {
   constructor({ demo = false } = {}) {
     super();
     this.demo = demo;
     const saved = demo ? null : loadSaved();
-    this.device = saved?.device ?? { id: newId().slice(0, 8), name: deviceName() };
+    this.status = { state: 'idle', text: '' };
+    this.adopt(saved);
+    this.version = 0;
+    this.running = false;
+    this.again = false;
+    this.timer = null;
+    this.skipped = {};                      // device folder or file -> why its newest file was not merged
+    this.missed = {};                       // device folder or file -> its newest file could not be downloaded this pass
+    this.db = null;
+    this.idbProblem = null;
+    this.lsProblem = null;
+    this.ready = demo ? Promise.resolve() : this.loadIdb();   // sync and every IndexedDB write wait for this
+  }
+
+  /** Takes a saved state (or none) as this device's state. */
+  adopt(saved) {
+    this.seq = saved?.seq ?? 0;             // goes up with every save, so the newer of the two saved copies can be told
+    this.device = saved?.device ?? this.device ?? { id: newId().slice(0, 8), name: deviceName() };
     this.replica = saved?.replica ?? E.newReplica(this.device.id, this.device.name);
     this.data = { ...emptyData(), ...(saved?.data ?? {}) };
     // device folder or file -> { etag, replica }. Only the eTags are kept on the device: the full copies of every other
@@ -58,28 +104,62 @@ export class Store extends EventTarget {
     if (E.upgrade(this.replica)) this.pending = true;
     this.clock = new E.SyncClock(this.device.id);
     this.clock.observe(this.replica.MaxT);
-    this.version = 0;
-    this.status = { state: 'idle', text: '' };
-    this.running = false;
-    this.again = false;
-    this.timer = null;
-    this.skipped = {};                      // device folder or file -> why its newest file was not merged
-    this.missed = {};                       // device folder or file -> its newest file could not be downloaded this pass
+  }
+
+  /** Opens IndexedDB and takes its copy if it is newer than the localStorage one the page started with. */
+  async loadIdb() {
+    try {
+      this.db = await idb();
+      const saved = await idbGet(this.db);
+      if (saved && typeof saved === 'object' && (saved.seq ?? 0) > this.seq) {
+        this.adopt(saved);
+        this.emit('data');
+      } else if (!saved && this.seq > 0) {
+        await idbPut(this.db, this.snapshot());   // first start with IndexedDB: copy the localStorage state over
+      }
+    } catch (e) {
+      this.db = null;
+      this.idbProblem = e?.name || String(e);
+    }
+  }
+
+  snapshot() {
+    const others = Object.fromEntries(Object.entries(this.others).map(([k, v]) => [k, { etag: v.etag }]));
+    return { seq: this.seq, device: this.device, replica: this.replica, data: this.data, others, lastOwn: this.lastOwn, pending: this.pending };
   }
 
   get base() { return `${this.device.name.replace(/[^A-Za-z0-9_-]/g, '_')}-${this.device.id}`; }
 
   persist() {
     if (this.demo) return;
-    try {
-      const others = Object.fromEntries(Object.entries(this.others).map(([k, v]) => [k, { etag: v.etag }]));
-      localStorage.setItem(KEY, JSON.stringify({ device: this.device, replica: this.replica, data: this.data, others, lastOwn: this.lastOwn, pending: this.pending }));
-      this.storageProblem = null;
-    } catch (e) {
-      // Storage full or blocked (private browsing). The edit is still in memory and syncs; only the offline copy is behind.
-      this.storageProblem = e.name;
-      this.setStatus('problem', `Could not keep a copy on this device: ${e.name}`);
-    }
+    this.seq++;
+    const snap = this.snapshot();
+    const text = JSON.stringify(snap);
+    // Past LS_LIMIT the localStorage copy is left to IndexedDB alone, so localStorage keeps room for the Microsoft
+    // sign-in (auth.js saves it there; a full localStorage would make every sign-in fail).
+    if (this.db && text.length > LS_LIMIT) this.lsProblem = 'too big for localStorage';
+    else try { localStorage.setItem(KEY, text); this.lsProblem = null; }
+    catch (e) { this.lsProblem = e.name; }
+    // IndexedDB gets a copy of the same moment (a structured clone, taken now), after it has finished loading.
+    const copy = JSON.parse(text);
+    this.idbWrite = (this.idbWrite ?? Promise.resolve()).then(() => this.ready).then(async () => {
+      if (!this.db) return;
+      try {
+        await idbPut(this.db, copy);
+        this.idbProblem = null;
+        // localStorage could not hold it: drop its older copy so a relaunch never starts from it.
+        if (this.lsProblem) try { localStorage.removeItem(KEY); } catch { /* nothing to do */ }
+      } catch (e) { this.idbProblem = e?.name || String(e); }
+      this.checkStorage();
+    });
+    this.checkStorage();
+  }
+
+  /** A problem only when neither copy could be saved. The edit is still in memory and syncs; only the offline copy is behind. */
+  checkStorage() {
+    const was = this.storageProblem;
+    this.storageProblem = this.lsProblem && (this.idbProblem || !this.db) ? (this.lsProblem) : null;
+    if (this.storageProblem && !was) this.setStatus('problem', `Could not keep a copy on this device: ${this.storageProblem}`);
   }
 
   emit(kind) { this.dispatchEvent(new Event(kind)); }
@@ -99,11 +179,11 @@ export class Store extends EventTarget {
     if (this.demo) return;
     if (this.running) { this.again = true; return; }
     this.running = true;
+    await this.ready;                                                  // never sync from the older of the two saved copies
     this.setStatus('syncing', 'Syncing...');
     try {
       const fetched = await this.fetchOthers();                       // 1. network
       for (const [k, v] of Object.entries(fetched)) { this.others[k] = v; if (v.ownName) this.lastOwn = v.ownName; } // 2. no awaits from here...
-      this.mergeChecklists();                                          // a checklist edited here AND elsewhere: item by item
       const local = E.stampLocal(this.replica, this.data, this.clock);
       if (local) { this.pending = true; this.version++; }
       let incoming = false;
@@ -123,26 +203,6 @@ export class Store extends EventTarget {
     } finally {
       this.running = false;
       if (this.again) { this.again = false; this.sync(); }
-    }
-  }
-
-  /**
-   * A checklist edited here since the last sync, while another device saved a newer version of it: apply this device's
-   * changes on top of the newer version, instead of letting the whole older list replace it (Items is one field and the
-   * newer stamp wins). Seen 2026-12-29: items added on the phone vanished from the phone that was used at the store.
-   */
-  mergeChecklists() {
-    for (const t of this.data.tasks) {
-      const mine = this.replica.Records['task:' + t.Id]?.Items;
-      if (!mine || E.jsonEq(mine.v ?? [], t.Items ?? [])) continue;  // not edited here since the last sync
-      let newest = null;
-      for (const o of Object.values(this.others)) {
-        const f = o.replica?.Records?.['task:' + t.Id]?.Items;
-        if (f && E.compareStamp(f, mine) > 0 && (!newest || E.compareStamp(f, newest) > 0)) newest = f;
-      }
-      if (!newest) continue;
-      t.Items = merge3(mine.v ?? [], t.Items ?? [], newest.v ?? []);
-      this.clock.observe(newest.t);                                  // so the merged list is stamped newer, even if this clock is behind
     }
   }
 
