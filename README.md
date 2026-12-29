@@ -84,3 +84,17 @@ for sign-in too). Tests: `node tests/engine.test.mjs <a replica written by PIM>`
 - All of it is the same `Items` field the PC edits, so renames, deletes and inserts sync both ways (Groceries in Outlook
   follows within a minute). Test: `python tests/ui_edit.py <base url> shots`.
 - Opening a list named **Groceries** goes straight to its biggest checklist (‹ Back returns to the list's tasks).
+
+## Checklists sync item by item; IndexedDB (2026-12-29)
+
+- **Format 3:** each checklist item is its own sync record (`item:<taskId>/<itemId>`, fields Title, Done, Pos), same
+  rules as PIM's `SyncEngine.cs`. A tick at the store on a copy that was behind can no longer replace a newer list; before
+  this, the whole checklist was one field and the newest edit won, which is how the grocery list was lost on 2026-12-29.
+  Format-2 files from older devices are converted on merge and cannot bring deleted items back. The phone-only merge3
+  patch (`js/checklist.js`) is gone; the engine does it for every device.
+- **IndexedDB is the main saved copy** (`js/store.js`). Every save goes to IndexedDB and to localStorage with a sequence
+  number; on start the newer one wins. Safari's localStorage holds about 5 MB and failed silently once it was full (the
+  other cause of the lost list); past 1.5M characters the state is left to IndexedDB alone, so the Microsoft sign-in in
+  localStorage always has room. Test: `python tests/ui_storage.py <base url>` (localStorage filled, list survives a relaunch).
+- Cache **v16**. Tests: `node tests/checklist_sync.test.mjs <PC replica> <upgraded replica>` proves the phone and the PC
+  turn the same file into an identical format-3 replica.
