@@ -59,6 +59,7 @@ export class Store extends EventTarget {
     this.again = false;
     this.timer = null;
     this.skipped = {};                      // device folder or file -> why its newest file was not merged
+    this.missed = {};                       // device folder or file -> its newest file could not be downloaded this pass
   }
 
   get base() { return `${this.device.name.replace(/[^A-Za-z0-9_-]/g, '_')}-${this.device.id}`; }
@@ -104,7 +105,8 @@ export class Store extends EventTarget {
       this.persist();                                                   // ...to here
       if (incoming) this.emit('data');
       if (this.pending) await this.publish();                          // 3. upload own edits
-      const n = Object.keys(this.others).length, bad = Object.keys(this.skipped).length;
+      const n = Object.keys(this.others).length, bad = Object.keys(this.skipped).length, miss = Object.keys(this.missed).length;
+      if (miss) { this.setStatus('problem', `Not up to date: changes from ${miss} other device${miss === 1 ? '' : 's'} could not be downloaded (weak signal?). Trying again every 15 seconds.`); return; }
       this.setStatus('synced', `Synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${n} other device${n === 1 ? '' : 's'}${bad ? ` (${bad} unreadable file${bad === 1 ? '' : 's'} skipped)` : ''}`);
     } catch (e) {
       if (e instanceof G.SignInNeeded) this.setStatus('signin', 'Sign in to sync');
@@ -153,7 +155,12 @@ export class Store extends EventTarget {
         if (why) { this.skipped[key] = why; continue; }                 // a bad file is skipped and reported, never merged
         delete this.skipped[key];
         out[key] = { etag: file.eTag, replica };
-      } catch { /* half-arrived or just deleted: next pass picks up the next version */ }
+        delete this.missed[key];
+      } catch {
+        // half-arrived, just deleted, or a weak signal: next pass tries again. Counted, so the page never claims to be
+        // up to date while another device's newer changes are still missing (2026-12-29, at the store).
+        this.missed[key] = true;
+      }
     }
     return out;
   }
